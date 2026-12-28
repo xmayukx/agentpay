@@ -53,6 +53,7 @@ jobs:
       GUARD_AGENT_KEY: ci-checkout-key-not-a-secret
       GUARD_CONDUIT_KEY: ci-conduit-key-not-a-secret
       GUARD_AUDIT_KEY: Y2ktYXVkaXQta2V5LW5vdC1hLXNlY3JldC0wMDAwMDA=
+      GUARD_TICKET_KEY: ci-ticket-key-not-a-secret-000000
     steps:
       - uses: actions/checkout@v4
       - run: docker compose up --build --wait
@@ -66,7 +67,7 @@ jobs:
           docker compose --profile chat run --rm --no-deps -T agent python - <<'PY'
           import socket, sys
           open_to = []
-          for host, port in [("guard", 8200), ("guard-db", 5432), ("db", 5432), ("opa", 8181)]:
+          for host, port in [("guard", 8200), ("web", 3000), ("guard-db", 5432), ("db", 5432), ("opa", 8181)]:
               try:
                   socket.create_connection((host, port), 3).close()
                   open_to.append(host)
@@ -94,6 +95,12 @@ jobs:
           grep -q '#HttpOnly_' jar
           curl --fail --silent -b jar $web/api/guard/me | grep ci@example.com
           test "$(curl --silent -o /dev/null -w '%{http_code}' -b jar $web/api/guard/audit)" = 404
+      - name: The web app reaches the chat server, through the relay
+        run: |
+          docker compose --profile chat up --wait -d agent chat-relay
+          docker compose exec -T web node -e '
+          fetch("http://chat-relay:8300/healthz", { signal: AbortSignal.timeout(3000) })
+            .then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1));'
       - name: The web app cannot reach a database
         run: |
           docker compose exec -T web node -e '

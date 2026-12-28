@@ -50,7 +50,7 @@ test("only whole events are read, the rest waits", () => {
 
 test("a receipt comes only from a checkout answer", () => {
   const paid = receipt('{"state":"paid","reasons":[],"total_cents":480000}');
-  assert.deepEqual(paid, { label: "Paid (test money)", tone: "ok", total: "$4,800", reasons: [] });
+  assert.deepEqual(paid, { label: "Paid (test money)", tone: "ok", total: "$4,800", reasons: [], order: "" });
   assert.equal(receipt('{"state":"unheard_of"}'), null);
   assert.equal(receipt("No answer from checkout"), null);
 });

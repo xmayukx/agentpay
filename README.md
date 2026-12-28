@@ -19,6 +19,10 @@ WEB_AGENT_URL=http://host.docker.internal:8300 docker compose up --build -d
 uv run --env-file .env uvicorn --factory agentpay.agent.web:create_app --port 8300
 ```
 
+Those two commands rely on Docker Desktop; on Linux a container cannot reach a server that listens on `127.0.0.1`.
+
+Docker Desktop (Mac and Windows) lets every container reach ports published on your computer, the Guard's user API on 8200 among them. There the separate networks do not fence the chat server off; it still has no user's password or signing key. On Linux they do.
+
 The page never holds your sign-in token: it is in an HttpOnly, same-site cookie, and the web app passes only a short list of calls to the Guard. The web app is meant for your own computer: the Guard sees every visitor as one client, so anyone who could reach port 3000 would share the sign-in attempt limits.
 
 ## Run it
