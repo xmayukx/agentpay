@@ -17,7 +17,10 @@ conduit() {
     -f "$CONDUIT_DIR/docker-compose.yml" -f demo/conduit.yml "$@"
 }
 # --env-file: nothing in your own .env reaches the demo's containers.
-agentpay() { docker compose -p agentpay-demo --env-file .env.demo --profile observe "$@"; }
+agentpay() {
+  docker compose -p agentpay-demo --env-file .env.demo --profile observe \
+    -f docker-compose.yml -f demo/agentpay.yml "$@"
+}
 
 # Made once and kept: the databases were written with them. Written whole or not at all.
 if [ ! -f .env.demo ]; then
@@ -52,7 +55,7 @@ if [ "${1:-}" = "reset" ]; then
   exit 0
 fi
 
-for port in 3000 3001 4318 8000 8100 8200 8201 8300 9090 16686 5435 5436; do
+for port in 3000 3001 4318 8000 8100 8200 8201 8300 9090 16686; do
   if lsof -nP -iTCP:$port -sTCP:LISTEN >/dev/null 2>&1; then
     echo "Port $port is in use. Stop what uses it (make down, Conduit, or another demo) first." >&2
     exit 1
@@ -76,5 +79,7 @@ echo
 echo "Open http://localhost:3000. Press Ctrl-C here to stop."
 echo "Dashboard: http://localhost:3001   Traces: http://localhost:16686"
 echo
-OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 \
+# The chat server is given none of the keys that pay, sign the audit log or fix prices.
+env -u GUARD_CONDUIT_KEY -u GUARD_AUDIT_KEY -u SHOP_GUARD_KEY -u API_KEYS \
+  OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 \
   uv run uvicorn --factory agentpay.agent.web:create_app --port 8300

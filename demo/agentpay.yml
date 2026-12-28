@@ -1,0 +1,8 @@
+# Added to AgentPay's compose file for the demo: neither database is reachable from this
+# computer. Docker Desktop lets any container reach a published port, the chat side included,
+# and the development passwords are written in the compose file.
+services:
+  db:
+    ports: !reset []
+  guard-db:
+    ports: !reset []

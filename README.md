@@ -4,16 +4,40 @@ An AI shopping agent that can only spend within a limit you signed. Test mode on
 
 The model can search, fill a cart and *ask* to check out. It holds no payment key. Ordinary code, the Guard, checks the order against your signed limit and is the only thing that can pay.
 
-```mermaid
-flowchart LR
-  you([You]) -- "sign limits and approvals" --> guard
-  you -- chat --> agent[Agent, Claude]
-  agent -- "search, fill a cart" --> shop[Shop]
-  agent -- "ask to check out" --> guard[Guard]
-  guard -- "fix the price" --> shop
-  guard -- "pay, within your limit" --> conduit[Conduit]
-  guard --> log[(Signed audit log)]
-```
+![System architecture](docs/diagrams/architecture.svg)
+
+| Part | What it does | Can it move money? |
+| --- | --- | --- |
+| Web app | The store, sign-in, and signing limits and approvals in your browser | No |
+| Chat server | Runs Claude, which searches, fills a cart and asks to check out | No |
+| Shop | Products, carts and orders; fixes an order's price when the Guard asks | No |
+| Guard | Checks every order against what you signed, reserves, pays and records | Yes, the only one |
+| OPA | Extra house rules, which can only refuse | No |
+| Conduit | The payments service, in test mode | Carries it out |
+
+## How it works
+
+### A purchase within your limit
+
+![Sequence of a purchase](docs/diagrams/purchase.svg)
+
+### An order over your per-order limit
+
+![Sequence of an approval](docs/diagrams/approval.svg)
+
+### The states of an order
+
+![Order states](docs/diagrams/order-states.svg)
+
+### Who holds what
+
+![Security boundaries](docs/diagrams/boundaries.svg)
+
+### When the payment service stops answering
+
+![Recovery sequence](docs/diagrams/recovery.svg)
+
+The diagrams are drawn by [docs/diagrams/draw.py](docs/diagrams/draw.py).
 
 ## When something goes wrong
 
@@ -37,7 +61,9 @@ make test-live  # the table above; stop the demo first, and keep Conduit next to
 
 ## Watching it run
 
-Prometheus collects numbers from every AgentPay service and from Conduit, Grafana draws them and Jaeger shows each purchase as one trace. Here are the targets during a test run, all up:
+![How telemetry flows](docs/diagrams/telemetry.svg)
+
+Prometheus collects numbers from every AgentPay service and from Conduit, Grafana draws them and Jaeger shows a purchase paid at once as one trace. Here are the targets during a test run, all up:
 
 ![Prometheus targets, all up](docs/img/prometheus-targets.png)
 
@@ -54,6 +80,58 @@ One checkout, from the Guard through the shop into Conduit:
 ![A checkout trace in Jaeger](docs/img/jaeger-checkout.png)
 
 These are local test runs with pretend money. Measured speed and behaviour under failure are in [docs/RESULTS.md](docs/RESULTS.md).
+
+### Every metric
+
+AgentPay's own, from each service's `GET /metrics`. Labels are a few fixed words, never an id, an amount or a person.
+
+| Metric | Type | Labels | What it tells you |
+| --- | --- | --- | --- |
+| `agentpay_record_total` | counter | event, state | Decisions, approvals, payments, keys and limits, counted from the audit record |
+| `agentpay_http_requests_total` | counter | service, method, route, status | Traffic and errors |
+| `agentpay_http_request_duration_seconds` | histogram | service, method, route | How long requests take |
+| `agentpay_tool_calls_total` | counter | tool, outcome | What the model did, and whether it worked |
+| `agentpay_chat_turns_total` | counter | outcome | Messages the assistant answered |
+| `agentpay_unfinished_checkouts` | gauge | state | Checkouts still to finish: reserved, or paid and not yet marked in the Shop. It should fall back to 0 |
+
+Conduit's. The dashboard draws the ones marked; the rest are there to query in Prometheus:
+
+| Metric | Type | Labels | What it tells you | On the dashboard |
+| --- | --- | --- | --- | --- |
+| `conduit_http_requests_total` | counter | method, route, status | Traffic and errors | |
+| `conduit_http_request_duration_seconds` | histogram | method, route | How long requests take | Yes |
+| `conduit_payment_status_changes_total` | counter | status | Payments authorized, captured, failed | Yes |
+| `conduit_provider_calls_total` | counter | provider, outcome | Approved, declined or unavailable | Yes |
+| `conduit_provider_call_duration_seconds` | histogram | provider | How long the provider takes | |
+| `conduit_failovers_total` | counter | from_provider, to_provider | Payments saved by a second provider | |
+| `conduit_breaker_trips_total` | counter | provider | Times a failing provider was cut off | |
+| `conduit_breaker_state` | gauge | provider | 0 closed, 1 half-open, 2 open | |
+| `conduit_webhook_events_total` | counter | provider, outcome | What providers reported back | |
+| `conduit_outbox_pending` | gauge | | Messages waiting to be sent | Yes |
+| `conduit_dead_letter_events` | gauge | | Webhook events that gave up | Yes |
+| `conduit_reconciliation_open_findings` | gauge | | Differences from the provider's books to review | Yes |
+
+### What the dashboard shows
+
+| Row | Panels |
+| --- | --- |
+| Money | Orders paid, held, refused and unfinished; decisions and payments per second |
+| Speed and traffic | Checkout time (p50, p95, p99), slowest requests and traffic by service, errors |
+| Payments, inside Conduit | Payments by status, provider calls, request time, waiting work |
+| The assistant | Tools the model called and chat turns |
+
+## Measured
+
+On one laptop, with pretend money and scripted agents in place of the model, so these are not production numbers. Method and full tables: [docs/RESULTS.md](docs/RESULTS.md).
+
+| | |
+| --- | --- |
+| A paid checkout, p50 and p95 | 54 ms and 87 ms |
+| Flat out with 8 agents | about 40 to 50 paid orders a second |
+| 100 checkouts at once on a budget for 40 | exactly 40 charged |
+| The same order asked for 30 times | charged once |
+| Conduit down while 20 orders arrive | all paid 11 s after it returned |
+| Double charges in the whole run | 0 |
 
 ## Run the demo
 
@@ -88,7 +166,7 @@ The assistant needs the chat server. With an API key: `docker compose --profile 
 
 ```sh
 WEB_AGENT_URL=http://host.docker.internal:8300 docker compose up --build -d
-uv run --env-file .env uvicorn --factory agentpay.agent.web:create_app --port 8300
+uv run uvicorn --factory agentpay.agent.web:create_app --port 8300   # reads only its own keys from .env
 ```
 
 Those two commands rely on Docker Desktop; on Linux a container cannot reach a server that listens on `127.0.0.1`.
