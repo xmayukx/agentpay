@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import os
 import sys
 import threading
@@ -80,6 +81,8 @@ async def chat(settings: ChatSettings) -> str | None:
     key = settings.api_key.get_secret_value() if settings.api_key else None
     shop, guard = clients(settings)
     server = build_server(shop=shop, guard=guard, mandate_id=settings.mandate_id)
+    for noisy in ("httpx", "httpx2"):  # building the server turns on a line for every request
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     async with (
         shop,
         guard,

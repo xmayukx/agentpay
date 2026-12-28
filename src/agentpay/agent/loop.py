@@ -24,6 +24,23 @@ MAX_STEPS = 12  # calls to the model for one message from the user
 NOT_REPLAYED = ("tool_use", "thinking", "redacted_thinking", "connector_text")
 
 
+# Only these take server-side fallbacks; the API rejects the field for the others.
+FALLS_BACK = (
+    "claude-fable-",
+    "claude-mythos-",
+    "claude-opus-5",
+    "claude-sonnet-5-5",
+    "claude-sonnet-5-6",
+)
+
+
+def fallbacks(model: str) -> dict[str, Any]:
+    """If a request is declined, another model takes it, where the model allows that."""
+    if not model.startswith(FALLS_BACK):
+        return {}
+    return {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
+
+
 def kept(content: list) -> list:
     """The reply without the refused model's tool calls and thinking: they must not run."""
     last = max((i for i, block in enumerate(content) if block.type == "fallback"), default=-1)
@@ -80,8 +97,7 @@ class Agent:
                         thinking={"type": "adaptive"},
                         output_config={"effort": "medium"},
                         cache_control={"type": "ephemeral"},
-                        betas=["server-side-fallback-2026-07-01"],
-                        fallbacks="default",  # if a request is declined, another model takes it
+                        **fallbacks(self.model),
                     ) as stream:
                         async for delta in stream.text_stream:
                             yield {"type": "text", "text": delta}
