@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import sys
 import threading
 import unicodedata
@@ -43,21 +44,33 @@ def show(event: dict) -> None:
         print(printable(f"\n{ending}"))
 
 
-async def ask(prompt: str) -> str | None:
-    """A line from the user, or None at the end of input.
+def read_line(fd: int, unread: bytearray) -> str | None:
+    """The next line from the file descriptor, or None when there is no more.
 
-    Read on a daemon thread: nothing can interrupt `input`, and Ctrl+C must not wait for it.
+    Not `input`: on Linux a thread blocked in it holds a lock that stops Python from exiting.
     """
+    while b"\n" not in unread:
+        chunk = os.read(fd, 4096)
+        if not chunk:
+            break
+        unread.extend(chunk)
+    if not unread:
+        return None
+    line, _, rest = bytes(unread).partition(b"\n")
+    unread[:] = rest
+    return line.decode(errors="replace")
+
+
+async def ask(prompt: str, unread: bytearray) -> str | None:
+    """A line from the user. Read on a daemon thread, so that Ctrl+C need not wait for it."""
     loop = asyncio.get_running_loop()
     line: asyncio.Future[str | None] = loop.create_future()
 
     def read() -> None:
-        try:
-            text = input(prompt)
-        except EOFError:
-            text = None
+        text = read_line(sys.stdin.fileno(), unread)
         loop.call_soon_threadsafe(lambda: line.done() or line.set_result(text))
 
+    print(prompt, end="", flush=True)
     threading.Thread(target=read, daemon=True).start()
     return await line
 
@@ -74,8 +87,9 @@ async def chat(settings: ChatSettings) -> str | None:
         anthropic.AsyncAnthropic(api_key=key) as claude,
     ):
         agent = Agent(claude, tools, settings.model)
+        unread = bytearray()  # input read but not yet used
         while True:
-            text = await ask("\nyou> ")
+            text = await ask("\nyou> ", unread)
             if text is None:
                 return None
             if not (text := text.strip()):

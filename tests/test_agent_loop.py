@@ -20,7 +20,7 @@ from test_guard_accounts import guard, guard_db  # noqa: F401  (fixtures)
 from test_guard_checkout import world  # noqa: F401  (fixture)
 from test_guard_pay import FakeConduit
 
-from agentpay.agent.chat import SIGN_IN, printable
+from agentpay.agent.chat import SIGN_IN, printable, read_line
 from agentpay.agent.loop import MAX_STEPS, Agent
 from agentpay.shop.models import Product
 
@@ -276,3 +276,12 @@ def test_ctrl_c_at_the_prompt_ends_the_chat():
         chat.kill()
         chat.wait()
         os.close(terminal)
+
+
+def test_lines_are_read_one_at_a_time_to_the_end():
+    ours, theirs = os.pipe()
+    os.write(theirs, "one\ntw\u00f6\nlast".encode())
+    os.close(theirs)
+    unread = bytearray()
+    assert [read_line(ours, unread) for _ in range(4)] == ["one", "tw\u00f6", "last", None]
+    os.close(ours)
