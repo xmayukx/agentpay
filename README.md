@@ -85,3 +85,13 @@ A recovery worker (`guard-worker`) finishes reservations nobody asked about agai
 ## Approvals
 
 For the signed-in user, on port 8200. `GET /approvals` lists orders waiting, from the Guard's own copy. To approve one, sign `agentpay:approval:v1:` followed by JSON with exactly `user_id`, `key_id`, `mandate_id`, `cart_id`, `content_hash`, `total_cents`, `currency` and `expires_at` (at most an hour ahead), and send `{"payload", "signature"}` to `POST /approvals/{cart_id}`. `POST /approvals/{cart_id}/reject` says no. An approval lifts only the per-order limit, works once, and is paid by the worker within seconds. The house rules are asked again, and if the money cannot be taken before the approval expires, it is not taken. The list is newest first, takes `limit` and `offset`, and says in `cannot_approve` why an order would be refused now.
+
+## The agent's tools (MCP)
+
+`search_products`, `add_to_cart` and `request_checkout`, served over stdio:
+
+```sh
+AGENT_MANDATE_ID=mnd_... uv run python -m agentpay.agent.mcp_server
+```
+
+It reads `SHOP_AGENT_KEY` and `GUARD_AGENT_KEY` from `.env`. The mandate is set by you, never by the model.
