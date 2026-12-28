@@ -105,6 +105,6 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 AGENT_MANDATE_ID=mnd_... uv run python -m agentpay.agent.chat
 ```
 
-Each tool call is shown as it happens. The model is `claude-opus-5-6` unless `AGENT_MODEL` says otherwise, with server-side fallbacks on. It needs 30-day data retention on your Claude organisation, and each message costs money.
+Each tool call is shown as it happens. The model is `claude-opus-5-6` unless `AGENT_MODEL` names another current Opus or Sonnet (such as `claude-sonnet-5-6`), with server-side fallbacks on. Smaller models may reject the request. It needs 30-day data retention on your Claude organisation, and each message costs money.
 
 A product page that carries instructions cannot get past your signed limit or approve an order. It can still talk the agent into buying something you did not ask for *within* the limit.
