@@ -17,10 +17,13 @@ for name in SHOP_AGENT_KEY SHOP_GUARD_KEY GUARD_AGENT_KEY GUARD_CONDUIT_KEY GUAR
 done
 GUARD_AUDIT_KEY=$(openssl rand -base64 32)
 export GUARD_AUDIT_KEY API_KEYS="agentpay:write:$GUARD_CONDUIT_KEY"
-export GUARD_CONDUIT_URL=http://host.docker.internal:8000 GUARD_CONDUIT_PROVIDER=mock
+export GUARD_CONDUIT_URL=http://conduit:8000 GUARD_CONDUIT_PROVIDER=mock
 export OTEL_ENDPOINT= LIVE=1
 
-agentpay() { docker compose -p agentpay-live --env-file /dev/null "$@"; }
+agentpay() {
+  docker compose -p agentpay-live --env-file /dev/null \
+    -f docker-compose.yml -f tests/live/agentpay.yml "$@"
+}
 remove() {
   status=$?
   if [ "$status" -ne 0 ]; then
@@ -28,9 +31,14 @@ remove() {
   fi
   agentpay down -v >/dev/null 2>&1 || true
   sh tests/live/conduit.sh down -v >/dev/null 2>&1 || true
+  docker network rm agentpay-live-pay >/dev/null 2>&1 || true
 }
 trap remove EXIT
 
+docker network create agentpay-live-pay >/dev/null
 sh tests/live/conduit.sh up -d --build --wait api
 agentpay up -d --build --wait shop guard guard-agent guard-worker
+# If the Guard cannot reach Conduit, say so now, not after every test has timed out.
+agentpay exec -T guard-worker python -c \
+  'import urllib.request; urllib.request.urlopen("http://conduit:8000/healthz", timeout=10)'
 uv run pytest tests/live -v "$@"

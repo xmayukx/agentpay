@@ -1,0 +1,13 @@
+# Added to AgentPay's compose file for the live tests: the two services that pay share a
+# network with Conduit. (Going through this computer's published port works on a Mac, not on
+# Linux, where containers cannot reach what listens on 127.0.0.1.)
+services:
+  guard-agent:
+    networks: [pay]
+  guard-worker:
+    networks: [pay]
+
+networks:
+  pay:
+    name: agentpay-live-pay
+    external: true

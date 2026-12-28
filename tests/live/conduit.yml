@@ -10,3 +10,12 @@ services:
     environment:
       API_KEYS: ${API_KEYS}
       OTEL_EXPORTER_OTLP_ENDPOINT: ""  # no collector here
+    networks:
+      default: {}
+      pay:
+        aliases: [conduit]
+
+networks:
+  pay:
+    name: agentpay-live-pay
+    external: true
