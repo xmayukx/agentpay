@@ -32,7 +32,7 @@ two fix rounds, the loop stops and asks the owner.
 | 2. Guard decides | a) accounts and signing-key enrolment; b) mandate format and Ed25519 verification; c) checks, OPA policy, budget reservation under a row lock; d) hash-chained audit log | 50 parallel checkouts never overspend a budget; every refusal states its reason |
 | 3. Guard pays | a) create and capture through Conduit with fixed idempotency keys; b) recovery worker for stuck reservations; c) approvals for orders over the limit | Killing the Guard at any step ends in one charge or none, never two |
 | 4. The agent | a) MCP server: search, add to cart, request checkout; b) agent tool-call loop with live steps | A prompt-injected product page cannot make a payment |
-| 5. Web app | a) chat and live steps; b) browser-side signing; c) approval screen and decision timeline | The $64 shoes purchase works end to end in a browser |
+| 5. Web app | a) chat and live steps; b) browser-side signing; c) approval screen and decision timeline | A $4,800 drone purchase works end to end in a browser |
 | 6. Prove it | a) traces and metrics; b) attack and fault tests; c) README and demo | Every row of the design's failure table has a passing test |
 
 ## Gaps in the design, and the default this plan takes

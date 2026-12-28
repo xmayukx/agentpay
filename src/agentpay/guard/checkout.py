@@ -38,6 +38,8 @@ def dollars(cents: int) -> str:
 
 
 NOT_ON_MANDATE = "This shop is not on the mandate"
+LARGEST_PAYMENT = 99_999_999  # cents: Stripe takes no more than this in one charge
+TOO_LARGE = "One payment cannot be more than $999,999.99"
 
 
 def against_the_signed_limits(
@@ -49,6 +51,8 @@ def against_the_signed_limits(
         refusals.append(NOT_ON_MANDATE)
     if order.currency != terms.currency:
         refusals.append(f"The mandate is for {terms.currency}, not {order.currency}")
+    if order.total_cents > LARGEST_PAYMENT:
+        refusals.append(TOO_LARGE)
     remaining = terms.total_cents - held_cents
     if order.total_cents > remaining:
         refusals.append(

@@ -6,7 +6,7 @@ See [docs/PLAN.md](docs/PLAN.md).
 
 ## The demo store
 
-The shop sells **Caliburn**, a made-up defence company: 20 invented drones, aircraft, robots and missiles. Nothing is real or for sale, and payments use Stripe test mode. The house rules stop an agent buying its fighter jets or missiles. A database made before this catalogue keeps its old products; `docker compose down -v` starts again (it also erases accounts and orders).
+The shop sells **Caliburn**, a made-up defence company: 20 invented drones, aircraft, robots and missiles. Nothing is real or for sale, and payments use Stripe test mode. The house rules stop an agent buying its fighter jets or missiles. Upgrading keeps your data: the old sample products are withdrawn from sale.
 
 ## Run it
 
@@ -48,7 +48,7 @@ A limit is JSON text with exactly these fields. Amounts are cents, `expires_at` 
 
 ```json
 {"id":"mnd_<32 hex>","user_id":"usr_...","key_id":"key_...","shops":["demo-shop"],
- "currency":"USD","per_order_cents":8000,"total_cents":20000,"expires_at":1800000000}
+ "currency":"USD","per_order_cents":25000000,"total_cents":100000000,"expires_at":1800000000}
 ```
 
 Sign `agentpay:mandate:v1:` followed by that exact text, and send `{"payload": <the text>, "signature": <base64>}` to `POST /mandates`. `GET /mandates`, `GET /mandates/{id}` and `POST /mandates/{id}/revoke` list, show and cancel. Revoking a key also disables every limit it signed. A user can have 20 live limits; the list is newest first and takes `limit` and `offset`.
