@@ -14,3 +14,11 @@ class ToolSettings(BaseSettings):
     guard_key: SecretStr = Field(validation_alias="GUARD_AGENT_KEY", min_length=16)
     # Chosen by the user, never by the model.
     mandate_id: str = Field(validation_alias="AGENT_MANDATE_ID", pattern=r"^mnd_[0-9a-f]{32}$")
+
+
+class ChatSettings(ToolSettings):
+    """The tools' settings, and the model that chooses among them."""
+
+    # Left unset, the SDK finds a sign-in made with `ant auth login`.
+    api_key: SecretStr | None = Field(None, validation_alias="ANTHROPIC_API_KEY")
+    model: str = Field("claude-opus-5-6", validation_alias="AGENT_MODEL")
