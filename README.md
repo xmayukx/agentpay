@@ -4,6 +4,25 @@ An AI shopping agent that can only spend within a limit you signed. Test mode on
 
 See [docs/PLAN.md](docs/PLAN.md).
 
+## Run the demo
+
+You need Docker Desktop, [uv](https://docs.astral.sh/uv/), the [Conduit](https://github.com/xmayukx/conduit) repository next to this one, and a Claude sign-in (`ant auth login`, or `ANTHROPIC_API_KEY`; each message costs a little).
+
+```sh
+make demo         # then open http://localhost:3000; Ctrl-C stops it
+make demo-reset   # delete the demo's accounts and orders for a clean start
+```
+
+Create a demo account, sign a limit of $250,000 an order and $1,000,000 in all, then ask the assistant:
+
+| Ask | What happens |
+| --- | --- |
+| Buy one Wasp. | $4,800, paid with test money |
+| Buy one Kestrel. | $265,000, over the order limit: approve it on the Approvals page |
+| Buy one Talon F1. | Refused: an agent cannot buy fighter jets |
+
+If you record it, keep the yellow banner in view, and keep `.env.demo`, your email and notifications off the screen.
+
 ## The demo store
 
 The shop sells **Caliburn**, a made-up defence company: 20 invented drones, aircraft, robots and missiles. Nothing is real or for sale, and payments use Stripe test mode. The house rules stop an agent buying its fighter jets or missiles. Upgrading keeps your data: the old sample products are withdrawn from sale.

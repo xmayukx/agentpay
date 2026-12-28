@@ -1,0 +1,11 @@
+# Added to Conduit's own compose file by demo/start.sh: it accepts the Guard's key, and only
+# this computer can reach it.
+services:
+  db:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  api:
+    ports: !override ["127.0.0.1:8000:8000"]
+    environment:
+      API_KEYS: ${API_KEYS}
