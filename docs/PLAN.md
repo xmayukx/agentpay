@@ -63,7 +63,8 @@ two fix rounds, the loop stops and asks the owner.
 | 1a project setup | merged: agentpay #1, #2 |
 | 1b shop | merged: agentpay #3, #4 |
 | 2a accounts and keys | merged: agentpay #5, #6 |
-| 2b to 6 | not started |
+| 2b signed limits | merged: agentpay #7, #8 |
+| 2c to 6 | not started |
 
 ## Follow-ups left from Phase 0
 
