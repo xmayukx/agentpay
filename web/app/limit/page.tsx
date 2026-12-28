@@ -25,7 +25,7 @@ export default function SpendingLimit() {
     try {
       const me = await call<{ id: string }>("/api/guard/me");
       // Every limit, not only the newest page: an old one may still be spendable.
-      setLimits(await all<Limit>("/api/guard/mandates"));
+      setLimits(await all<Limit>("/api/guard/mandates", (limit) => limit.id));
       setKeys((await call<Key[]>("/api/guard/keys")).filter((k) => !k.revoked));
       setUserId(me.id);
     } catch (error) {

@@ -87,4 +87,5 @@ summary{cursor:pointer}
 .problem{font-size:14px}#log .problem{margin:0}
 .against{padding:0 20px}.against label{margin:0 0 4px}.against select{height:36px}
 .ask{margin:0;align-items:center}.ask input{flex:1}.receipt p{margin:8px 0 0}
-.card .btn{margin-top:4px}
+.card .btn{margin-top:4px}.page .order h3{margin:0 0 4px}
+ol.time li.wait::before{background:var(--wait)}ol.time li.no::before{background:var(--no)}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { allowed, paging } from "./allowed.ts";
-import { timeline } from "./orders.ts";
+import { timeline, unlisted } from "./orders.ts";
 import { events, receipt } from "./steps.ts";
 import { base64, cents, dollars, mandateId } from "./terms.ts";
 
@@ -68,4 +68,12 @@ test("a timeline holds one order's entries, oldest first", () => {
     ["The Guard held it for your approval", "over"],
     ["Paid with test money", ""],
   ]);
+});
+
+test("a refusal with no order is still listed", () => {
+  const refusal = (seq: number, cart_id: string) =>
+    ({ seq, at: "a", hash: "h", event: "checkout.decided", data: { cart_id, state: "refused" } });
+  const orders = [{ cart_id: "a" }] as Parameters<typeof unlisted>[0];
+  assert.deepEqual(unlisted(orders, [refusal(1, "a"), refusal(2, "b")]).map((e) => e.seq), [2]);
+  assert.equal(timeline("b", [refusal(2, "b")])[0].tone, "no");
 });

@@ -46,7 +46,20 @@ const EVENTS: Record<string, string> = {
   "payment.failed": "The payment failed",
 };
 
-export type Moment = { seq: number; at: string; what: string; why: string; hash: string };
+export type Moment = {
+  seq: number;
+  at: string;
+  what: string;
+  why: string;
+  hash: string;
+  tone: "ok" | "wait" | "no";
+};
+
+function toneOf(e: Entry): Moment["tone"] {
+  if (e.event === "approval.rejected" || e.event === "payment.failed") return "no";
+  if (e.event !== "checkout.decided") return "ok";
+  return e.data.state === "refused" ? "no" : e.data.state === "approval_needed" ? "wait" : "ok";
+}
 
 /** One order's story, oldest first, from the Guard's tamper-evident record. */
 export function timeline(cartId: string, entries: Entry[]): Moment[] {
@@ -62,6 +75,7 @@ export function timeline(cartId: string, entries: Entry[]): Moment[] {
           : (EVENTS[e.event] ?? e.event),
       why: (e.data.reasons ?? []).join(". "),
       hash: e.hash,
+      tone: toneOf(e),
     }));
 }
 
@@ -69,3 +83,12 @@ export const summary = (order: Order) =>
   order.lines.map((l) => `${l.quantity} × ${l.name} at ${dollars(l.unit_price_cents)}`).join(", ");
 
 export const approvalMessage = (payload: string) => `agentpay:approval:v1:${payload}`;
+
+/** Refusals the Guard recorded without keeping an order, such as under a cancelled limit. */
+export function unlisted(orders: Order[], entries: Entry[]): Entry[] {
+  const listed = new Set(orders.map((o) => o.cart_id));
+  return entries
+    .filter((e) => e.event === "checkout.decided" && e.data.state === "refused")
+    .filter((e) => !listed.has(e.data.cart_id ?? ""))
+    .sort((a, b) => b.seq - a.seq);
+}
