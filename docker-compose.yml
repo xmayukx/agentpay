@@ -28,7 +28,7 @@ services:
 
   shop:
     build: .
-    networks: [shop]
+    networks: [shop, checkout]
     ports: ["127.0.0.1:8100:8100"]
     environment: *shop-env
     depends_on:
@@ -78,6 +78,34 @@ services:
       timeout: 3s
       retries: 30
 
+  opa:
+    image: openpolicyagent/opa:1.23.3
+    networks: [guard]
+    command: run --server --addr=0.0.0.0:8181 /policy
+    volumes: ["./policy:/policy:ro"]
+
+  # Where the agent asks to check out. It has no route to the user's API above.
+  guard-agent:
+    build: .
+    networks: [guard, checkout]
+    command: uvicorn --factory agentpay.guard.agent_main:create_app --host 0.0.0.0 --port 8201
+    ports: ["127.0.0.1:8201:8201"]
+    environment:
+      <<: *guard-env
+      GUARD_AGENT_KEY: ${GUARD_AGENT_KEY:-}
+      GUARD_SHOP_KEY: ${SHOP_GUARD_KEY:-}
+      GUARD_SHOP_URL: http://shop:8100
+      GUARD_OPA_URL: http://opa:8181
+    depends_on:
+      guard-setup: {condition: service_completed_successfully}
+      shop: {condition: service_healthy}
+      opa: {condition: service_started}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8201/healthz')"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
 volumes:
   pgdata:
   guard-pgdata:
@@ -86,3 +114,4 @@ volumes:
 networks:
   shop:
   guard:
+  checkout:  # the Guard's way to the Shop

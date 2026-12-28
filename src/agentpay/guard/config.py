@@ -1,4 +1,4 @@
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,3 +18,13 @@ class Settings(DatabaseSettings):
     login_pause_seconds: int = Field(default=60, ge=1)
     # New accounts from one client within that same window.
     signup_attempts: int = Field(default=10, ge=1)
+
+
+class AgentSettings(DatabaseSettings):
+    """For the checkout app. The keys have no default on purpose."""
+
+    agent_key: SecretStr = Field(min_length=16)  # what the agent presents to the Guard
+    shop_key: SecretStr = Field(min_length=16)  # the Shop's guard key
+    shop_id: str = "demo-shop"  # the name mandates use for it
+    shop_url: str = "http://localhost:8100"
+    opa_url: str = "http://localhost:8181"

@@ -34,12 +34,23 @@ jobs:
         env:
           SHOP_DATABASE_URL: postgresql+asyncpg://agentpay:agentpay@localhost:5432/test
           GUARD_DATABASE_URL: postgresql+asyncpg://agentpay:agentpay@localhost:5432/guard_test
+      - name: Start the policy engine and test the rules
+        run: |
+          opa() { docker run --rm -v "$PWD/policy:/policy:ro" openpolicyagent/opa:1.23.3 "$@"; }
+          opa check --strict /policy
+          opa test /policy
+          docker run -d -p 8181:8181 -v "$PWD/policy:/policy:ro" \
+            openpolicyagent/opa:1.23.3 run --server --addr=0.0.0.0:8181 /policy
+          curl --retry 20 --retry-connrefused --retry-delay 1 --silent --fail localhost:8181/health
       - run: uv run pytest -q
+        env:
+          TEST_OPA_URL: http://localhost:8181
   image:
     runs-on: ubuntu-latest
     env:  # throwaway values for this run only
       SHOP_AGENT_KEY: ci-agent-key-not-a-secret
       SHOP_GUARD_KEY: ci-guard-key-not-a-secret
+      GUARD_AGENT_KEY: ci-checkout-key-not-a-secret
     steps:
       - uses: actions/checkout@v4
       - run: docker compose up --build --wait

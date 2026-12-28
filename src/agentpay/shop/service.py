@@ -1,14 +1,12 @@
 """Shop rules. Every change to a cart or an order first locks its row, so that two requests
 queue up instead of racing. The caller commits."""
 
-import hashlib
-import json
-
 from fastapi import HTTPException
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from agentpay.cart_hash import content_hash
 from agentpay.shop.models import CURRENCY, Cart, CartItem, Order, Product, utcnow
 
 MAX_PRODUCTS_PER_CART = 20
@@ -76,13 +74,6 @@ async def remove_item(session: AsyncSession, cart_id: str, product_id: str) -> N
     await session.execute(
         delete(CartItem).where(CartItem.cart_id == cart_id, CartItem.product_id == product_id)
     )
-
-
-def content_hash(cart_id: str, lines: list[dict], total: int, currency: str) -> str:
-    """One fingerprint of exactly what is being bought. Approvals will sign it."""
-    content = {"cart_id": cart_id, "currency": currency, "lines": lines, "total_cents": total}
-    canonical = json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return hashlib.sha256(canonical.encode()).hexdigest()
 
 
 async def order_for(session: AsyncSession, cart_id: str) -> Order:

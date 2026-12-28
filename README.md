@@ -48,3 +48,15 @@ A limit is JSON text with exactly these fields. Amounts are cents, `expires_at` 
 ```
 
 Sign `agentpay:mandate:v1:` followed by that exact text, and send `{"payload": <the text>, "signature": <base64>}` to `POST /mandates`. `GET /mandates`, `GET /mandates/{id}` and `POST /mandates/{id}/revoke` list, show and cancel. Revoking a key also disables every limit it signed. A user can have 20 live limits; the list is newest first and takes `limit` and `offset`.
+
+## Checkout (for the agent)
+
+`POST /checkouts` on port 8201, with `GUARD_AGENT_KEY` and `{"mandate_id", "cart_id"}`. The Guard locks the cart's price in the Shop, checks the order, and answers:
+
+| `state` | Meaning |
+| --- | --- |
+| `reserved` | within your limits; the money is set aside (paying it is Phase 3) |
+| `approval_needed` | over the limit for one order, but within the budget |
+| `refused` | with the reasons |
+
+Your signed limits are enforced in code under a lock on the mandate. `policy/checkout.rego` holds extra house rules that can only refuse; if the policy engine cannot be reached, nothing is approved.
