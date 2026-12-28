@@ -7,8 +7,8 @@ See [docs/PLAN.md](docs/PLAN.md).
 ## Run it
 
 ```bash
-cp .env.example .env        # then fill in the two keys
-docker compose up --build   # shop on http://localhost:8100, Guard on :8200
+cp .env.example .env        # then fill in the three keys, all different
+docker compose up --build   # shop :8100, Guard for you :8200, checkout for the agent :8201
 uv sync && make test lint
 ```
 
@@ -51,7 +51,7 @@ Sign `agentpay:mandate:v1:` followed by that exact text, and send `{"payload": <
 
 ## Checkout (for the agent)
 
-`POST /checkouts` on port 8201, with `GUARD_AGENT_KEY` and `{"mandate_id", "cart_id"}`. The Guard locks the cart's price in the Shop, checks the order, and answers:
+Outside Compose this app reads the Shop's guard key from `GUARD_SHOP_KEY`. `POST /checkouts` on port 8201, with `GUARD_AGENT_KEY` and `{"mandate_id", "cart_id"}`. The Guard locks the cart's price in the Shop, checks the order, and answers:
 
 | `state` | Meaning |
 | --- | --- |

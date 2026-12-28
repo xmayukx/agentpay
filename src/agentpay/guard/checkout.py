@@ -33,13 +33,16 @@ def dollars(cents: int) -> str:
     return f"${cents // 100}.{cents % 100:02d}"
 
 
+NOT_ON_MANDATE = "This shop is not on the mandate"
+
+
 def against_the_signed_limits(
     terms: mandates.Terms, order: shop.Order, shop_id: str, held_cents: int
 ) -> tuple[str, list[str]]:
     """(state, reasons) from what the user signed. Nothing else can loosen this."""
     refusals = []
     if shop_id not in terms.shops:
-        refusals.append("This shop is not on the mandate")
+        refusals.append(NOT_ON_MANDATE)
     if order.currency != terms.currency:
         refusals.append(f"The mandate is for {terms.currency}, not {order.currency}")
     remaining = terms.total_cents - held_cents
@@ -67,12 +70,15 @@ async def held(session: AsyncSession, mandate_id: str) -> int:
     return int(total)  # Postgres sums big integers into a Decimal
 
 
-def _final(row: Checkout | None, mandate_id: str) -> Decision | None:
-    """A cart that already holds budget is never decided again."""
-    if row is None or row.state not in HOLDS_BUDGET:
+def _settled(row: Checkout | None, mandate_id: str) -> Decision | None:
+    """The stored answer for a cart that holds budget. A cart that holds budget, or waits for
+    approval, stays with its mandate."""
+    if row is None or row.state == REFUSED:
         return None
     if row.mandate_id != mandate_id:
         raise HTTPException(409, "This cart was already checked out under another mandate")
+    if row.state not in HOLDS_BUDGET:
+        return None
     return Decision(row.state, row.reasons, row.total_cents, row.currency, row.order_id)
 
 
@@ -86,15 +92,17 @@ async def checkout(
     shop_client: httpx.AsyncClient,
     policy_client: httpx.AsyncClient,
 ) -> Decision:
-    if done := _final(await session.get(Checkout, cart_id), mandate_id):
+    if done := _settled(await session.get(Checkout, cart_id), mandate_id):
         return done
     mandate = await session.get(Mandate, mandate_id)
     if mandate is None:
         raise HTTPException(404, "No such mandate")
-    try:  # before the Shop: a dead mandate should not lock anyone's cart
-        await mandates.verified_terms(session, mandate)
+    try:  # before the Shop: a certain refusal should not lock the cart for good
+        early = await mandates.verified_terms(session, mandate)
     except mandates.Refused as refused:
         return Decision(REFUSED, [str(refused)])
+    if shop_id not in early.shops:
+        return Decision(REFUSED, [NOT_ON_MANDATE])
     await session.commit()  # hold no connection while waiting on others
 
     try:
@@ -114,11 +122,11 @@ async def checkout(
             Mandate, mandate_id, with_for_update=True, populate_existing=True
         )
         row = await session.get(Checkout, cart_id, with_for_update=True, populate_existing=True)
-        if done := _final(row, mandate_id):
+        if done := _settled(row, mandate_id):
             await session.commit()
             return done
         try:  # again: it may have been revoked while we were away
-            terms = await mandates.verified_terms(session, mandate)
+            terms = await mandates.verified_terms(session, mandate, hold_key=True)
         except mandates.Refused as refused:
             state, reasons = REFUSED, [str(refused)]
         else:
