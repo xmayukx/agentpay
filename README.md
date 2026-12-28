@@ -37,3 +37,14 @@ For the signed-in user. The agent has no access to any of it.
 | `GET /keys`, `POST /keys/{id}/revoke` | list and revoke keys |
 
 Wrong passwords pause one client address for one account, so a stranger cannot lock you out. Anything placed in front of the Guard, such as the web app, has to pass the real client address through, or everyone behind it counts as one client.
+
+### Spending limits
+
+A limit is JSON text with exactly these fields. Amounts are cents, `expires_at` is Unix seconds, at most 90 days ahead.
+
+```json
+{"id":"mnd_<32 hex>","user_id":"usr_...","key_id":"key_...","shops":["demo-shop"],
+ "currency":"USD","per_order_cents":8000,"total_cents":20000,"expires_at":1800000000}
+```
+
+Sign `agentpay:mandate:v1:` followed by that exact text, and send `{"payload": <the text>, "signature": <base64>}` to `POST /mandates`. `GET /mandates`, `GET /mandates/{id}` and `POST /mandates/{id}/revoke` list, show and cancel. Revoking a key also disables every limit it signed.
