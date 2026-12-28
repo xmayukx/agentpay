@@ -28,7 +28,7 @@ services:
 
   shop:
     build: .
-    networks: [shop, checkout]
+    networks: [shop, checkout, agent]
     ports: ["127.0.0.1:8100:8100"]
     environment: *shop-env
     depends_on:
@@ -74,6 +74,7 @@ services:
       GUARD_AUDIT_KEY: ${GUARD_AUDIT_KEY:-}
       GUARD_AUDIT_FILE: /audit/checkpoints.jsonl
       GUARD_OPA_URL: http://opa:8181
+      GUARD_TICKET_KEY: ${GUARD_TICKET_KEY:-}
     volumes: ["audit:/audit"]
     depends_on:
       guard-setup: {condition: service_completed_successfully}
@@ -93,7 +94,7 @@ services:
   # Where the agent asks to check out. It has no route to the user's API above.
   guard-agent:
     build: .
-    networks: [guard, checkout]
+    networks: [guard, checkout, agent]
     command: uvicorn --factory agentpay.guard.agent_main:create_app --host 0.0.0.0 --port 8201
     ports: ["127.0.0.1:8201:8201"]
     environment:
@@ -119,6 +120,27 @@ services:
       interval: 3s
       timeout: 3s
       retries: 30
+
+  # The chat server. It shares no network with the user's API or either database.
+  # Off unless asked for (--profile chat): a container cannot use an `ant auth login` sign-in,
+  # so it needs ANTHROPIC_API_KEY.
+  agent:
+    build: .
+    profiles: [chat]
+    networks: [agent]
+    command: uvicorn --factory agentpay.agent.web:create_app --host 0.0.0.0 --port 8300
+    ports: ["127.0.0.1:8300:8300"]
+    environment:
+      SHOP_AGENT_KEY: ${SHOP_AGENT_KEY:-}
+      GUARD_AGENT_KEY: ${GUARD_AGENT_KEY:-}
+      GUARD_TICKET_KEY: ${GUARD_TICKET_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AGENT_MODEL: ${AGENT_MODEL:-claude-haiku-5-5}
+      AGENT_SHOP_URL: http://shop:8100
+      AGENT_GUARD_URL: http://guard-agent:8201
+    depends_on:
+      shop: {condition: service_healthy}
+      guard-agent: {condition: service_healthy}
 
   # Finishes payments left hanging by a crash, a timeout or a Shop that was down.
   guard-worker:
@@ -152,3 +174,4 @@ networks:
   shop:
   guard:
   checkout:  # the Guard's way to the Shop
+  agent:  # the agent's way to the Shop and to checkout, and nothing else

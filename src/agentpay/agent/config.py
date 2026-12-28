@@ -2,7 +2,7 @@ from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class ToolSettings(BaseSettings):
+class Keys(BaseSettings):
     """All the agent holds: a key to fill carts and a key to ask for a checkout."""
 
     # Only the names given below are read, and errors never repeat a value: two are keys.
@@ -12,13 +12,26 @@ class ToolSettings(BaseSettings):
     shop_key: SecretStr = Field(validation_alias="SHOP_AGENT_KEY", min_length=16)
     guard_url: str = Field("http://localhost:8201", validation_alias="AGENT_GUARD_URL")
     guard_key: SecretStr = Field(validation_alias="GUARD_AGENT_KEY", min_length=16)
+
+
+class ToolSettings(Keys):
     # Chosen by the user, never by the model.
     mandate_id: str = Field(validation_alias="AGENT_MANDATE_ID", pattern=r"^mnd_[0-9a-f]{32}$")
 
 
-class ChatSettings(ToolSettings):
-    """The tools' settings, and the model that chooses among them."""
+class ModelSettings(Keys):
+    """The model that chooses among the tools."""
 
     # Left unset, the SDK finds a sign-in made with `ant auth login`.
     api_key: SecretStr | None = Field(None, validation_alias="ANTHROPIC_API_KEY")
     model: str = Field("claude-haiku-5-5", validation_alias="AGENT_MODEL")
+
+
+class ChatSettings(ModelSettings, ToolSettings):
+    """For the terminal chat."""
+
+
+class WebSettings(ModelSettings):
+    """For the chat server. Each request's ticket says which mandate to use."""
+
+    ticket_key: SecretStr = Field(validation_alias="GUARD_TICKET_KEY", min_length=32)

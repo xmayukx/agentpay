@@ -38,6 +38,17 @@ class Settings(AuditSettings):
     # New accounts from one client within that same window.
     signup_attempts: int = Field(default=10, ge=1)
     opa_url: str = "http://localhost:8181"  # house rules are asked again at approval
+    # Shared with the chat server. Unset, there is no chatting.
+    ticket_key: SecretStr | None = None
+
+    @field_validator("ticket_key")
+    @classmethod
+    def long_enough(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None or not value.get_secret_value():
+            return None
+        if len(value.get_secret_value()) < 32:
+            raise ValueError("must be at least 32 characters")
+        return value
 
 
 class PaymentSettings(AuditSettings):
