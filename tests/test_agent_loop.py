@@ -21,6 +21,7 @@ from test_guard_checkout import world  # noqa: F401  (fixture)
 from test_guard_pay import FakeConduit
 
 from agentpay.agent.chat import SIGN_IN, printable, read_line
+from agentpay.agent.config import ChatSettings
 from agentpay.agent.loop import MAX_STEPS, Agent
 from agentpay.shop.models import Product
 
@@ -285,3 +286,15 @@ def test_lines_are_read_one_at_a_time_to_the_end():
     unread = bytearray()
     assert [read_line(ours, unread) for _ in range(4)] == ["one", "tw\u00f6", "last", None]
     os.close(ours)
+
+
+async def test_the_default_model_is_sent_no_fallbacks(world, guard):  # noqa: F811
+    default = ChatSettings.model_fields["model"].default
+    assert default == "claude-haiku-5-5"
+    model = Model(([say("Hello.")], "end_turn"))
+    async with Client(await tools(world, guard)) as client:
+        agent = Agent(model.claude(), client, default)
+        assert [e async for e in agent.say("Hi")][-1]["reason"] == "end_turn"
+    assert model.requests[0]["model"] == default
+    assert "fallbacks" not in model.requests[0]
+    assert "server-side-fallback" not in model.headers[0].get("anthropic-beta", "")

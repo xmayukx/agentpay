@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import os
 import sys
 import threading
@@ -80,6 +81,10 @@ async def chat(settings: ChatSettings) -> str | None:
     key = settings.api_key.get_secret_value() if settings.api_key else None
     shop, guard = clients(settings)
     server = build_server(shop=shop, guard=guard, mandate_id=settings.mandate_id)
+    # Building the server turns on a log line for every request. Leave them if you asked.
+    if not os.environ.get("ANTHROPIC_LOG"):
+        for noisy in ("httpx", "httpx2"):
+            logging.getLogger(noisy).setLevel(logging.WARNING)
     async with (
         shop,
         guard,

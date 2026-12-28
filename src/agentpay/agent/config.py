@@ -21,4 +21,4 @@ class ChatSettings(ToolSettings):
 
     # Left unset, the SDK finds a sign-in made with `ant auth login`.
     api_key: SecretStr | None = Field(None, validation_alias="ANTHROPIC_API_KEY")
-    model: str = Field("claude-opus-5-6", validation_alias="AGENT_MODEL")
+    model: str = Field("claude-haiku-5-5", validation_alias="AGENT_MODEL")
