@@ -15,7 +15,10 @@ export default function SignIn() {
     setBusy(true);
     setProblem("");
     try {
-      if (creating) await call("/api/guard/users", "POST", who);
+      if (creating) {
+        await call("/api/guard/users", "POST", who);
+        setCreating(false); // the account exists now, so a retry only signs in
+      }
       await call("/api/session", "POST", who);
       window.location.assign("/limit");
     } catch (error) {

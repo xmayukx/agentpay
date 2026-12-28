@@ -22,7 +22,11 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request) {
   const foreign = fromElsewhere(request);
   if (foreign) return foreign;
-  await guard("/sessions/current", "DELETE");
+  const reply = await guard("/sessions/current", "DELETE");
+  // 401: already over. Anything else means the token still works, so keep saying signed in.
+  if (!reply.ok && reply.status !== 401) {
+    return refuse(502, "Could not sign out: the Guard did not answer. Try again.");
+  }
   (await cookies()).delete(COOKIE);
   return new Response(null, { status: 204 });
 }

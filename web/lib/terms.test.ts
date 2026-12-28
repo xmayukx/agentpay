@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allowed } from "./allowed.ts";
-import { base64, cents, mandateId } from "./terms.ts";
+import { allowed, paging } from "./allowed.ts";
+import { base64, cents, dollars, mandateId } from "./terms.ts";
 
 test("amounts are read exactly", () => {
   assert.equal(cents("$250,000"), 25_000_000);
@@ -27,4 +27,14 @@ test("only listed calls reach the Guard", () => {
   for (const path of ["audit", "sessions", "me/../audit", "mandates/x/chat-ticket", "healthz"]) {
     assert.ok(!allowed("GET", path) && !allowed("POST", path), path);
   }
+});
+
+test("amounts show whole dollars or two places", () => {
+  assert.equal(dollars(480_000), "$4,800");
+  assert.equal(dollars(480_050), "$4,800.50");
+});
+
+test("only paging numbers are passed on", () => {
+  assert.equal(paging(new URLSearchParams("limit=100&offset=0&x=1")), "?limit=100&offset=0");
+  assert.equal(paging(new URLSearchParams("limit=a&offset=-1")), "");
 });
