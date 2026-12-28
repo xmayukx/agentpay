@@ -1,0 +1,17 @@
+# Added to AgentPay's compose file for the load test: the services that pay, and the two that
+# watch, share a network with Conduit.
+services:
+  guard-agent:
+    networks: [pay]
+  guard-worker:
+    networks: [pay]
+  jaeger:
+    networks:
+      pay: {aliases: [jaeger]}
+  prometheus:
+    networks: [pay]
+
+networks:
+  pay:
+    name: agentpay-live-pay
+    external: true
