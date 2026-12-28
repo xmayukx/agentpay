@@ -22,6 +22,15 @@ for _guard in (GuardSettings, GuardDatabaseSettings):
 AGENT, GUARD = "agent-key-for-tests", "guard-key-for-tests"
 POSTGRES = os.environ.get("TEST_DATABASE_URL", "")
 
+# The tests' own small shop, so that changing the real catalogue changes no test.
+PRODUCTS = [
+    ("shoe-road", "Road running shoes", "Light running shoes for tarmac.", 6400, "Shoes"),
+    ("shoe-trail", "Trail running shoes", "Running shoes with a deep tread.", 9600, "Shoes"),
+    ("socks-run", "Running socks", "Two pairs.", 1200, "Extras"),
+    ("bottle", "Water bottle", "750 ml.", 1800, "Extras"),
+    ("gift-card", "Gift card", "Store credit.", 24000, "Cards"),
+]
+
 
 def bearer(key: str) -> dict:
     return {"Authorization": f"Bearer {key}"}
@@ -39,7 +48,7 @@ async def sessionmaker(tmp_path):
         await connection.run_sync(Base.metadata.drop_all)
         await connection.run_sync(Base.metadata.create_all)
     maker = make_sessionmaker(engine)
-    await seed(maker)
+    await seed(maker, PRODUCTS)
     yield maker
     await engine.dispose()
 

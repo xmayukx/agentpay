@@ -4,6 +4,10 @@ An AI shopping agent that can only spend within a limit you signed. Test mode on
 
 See [docs/PLAN.md](docs/PLAN.md).
 
+## The demo store
+
+The shop sells **Caliburn**, a made-up defence company: 20 invented drones, aircraft, robots and missiles. Nothing is real or for sale, and payments use Stripe test mode. The house rules stop an agent buying its fighter jets or missiles. A database made before this catalogue keeps its old products; `docker compose down -v` starts again (it also erases accounts and orders).
+
 ## Run it
 
 ```bash

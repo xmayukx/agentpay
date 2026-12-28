@@ -38,6 +38,7 @@ class Product(Base):
     description: Mapped[str] = mapped_column(String(2000), default="")
     price_cents: Mapped[int] = mapped_column(BigInteger)
     active: Mapped[bool] = mapped_column(default=True)
+    category: Mapped[str] = mapped_column(String(50), default="", server_default="")
 
 
 class Cart(Base):
