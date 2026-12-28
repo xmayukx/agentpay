@@ -53,6 +53,7 @@ jobs:
       GUARD_AGENT_KEY: ci-checkout-key-not-a-secret
       GUARD_CONDUIT_KEY: ci-conduit-key-not-a-secret
       GUARD_AUDIT_KEY: Y2ktYXVkaXQta2V5LW5vdC1hLXNlY3JldC0wMDAwMDA=
+      GUARD_TICKET_KEY: ci-ticket-key-not-a-secret-000000
     steps:
       - uses: actions/checkout@v4
       - run: docker compose up --build --wait
