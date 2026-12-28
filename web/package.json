@@ -4,7 +4,8 @@
   "scripts": {
     "dev": "next dev -H 127.0.0.1 -p 3000",
     "build": "next build",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "node --test lib/*.test.ts"
   },
   "dependencies": {
     "next": "16.5.3",
