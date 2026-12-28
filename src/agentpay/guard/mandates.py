@@ -82,12 +82,18 @@ def parse(payload: str) -> Terms:
 
 
 async def _check_signature(
-    session: AsyncSession, user_id: str, payload: str, signature: str
+    session: AsyncSession, user_id: str, payload: str, signature: str, *, hold_key: bool = False
 ) -> Terms:
     terms = parse(payload)
     if terms.user_id != user_id:
         raise Refused("The mandate is for another account")
-    key = await session.get(SigningKey, terms.key_id, populate_existing=True)
+    # A shared lock: the key cannot be revoked until the caller's transaction ends.
+    key = await session.get(
+        SigningKey,
+        terms.key_id,
+        populate_existing=True,
+        with_for_update={"read": True} if hold_key else None,
+    )
     if key is None or key.user_id != user_id:
         raise Refused("No such signing key")
     if key.revoked_at is not None:
@@ -97,11 +103,18 @@ async def _check_signature(
     return terms
 
 
-async def verified_terms(session: AsyncSession, mandate: Mandate) -> Terms:
-    """The limits that may be spent against right now, or Refused saying why not."""
+async def verified_terms(
+    session: AsyncSession, mandate: Mandate, *, hold_key: bool = False
+) -> Terms:
+    """The limits that may be spent against right now, or Refused saying why not.
+
+    Spending passes `hold_key`, so that revoking the key cannot slip in before its commit.
+    """
     if mandate.revoked_at is not None:
         raise Refused("The mandate has been revoked")
-    terms = await _check_signature(session, mandate.user_id, mandate.payload, mandate.signature)
+    terms = await _check_signature(
+        session, mandate.user_id, mandate.payload, mandate.signature, hold_key=hold_key
+    )
     if terms.id != mandate.id:
         raise Refused("The signature does not match the mandate")
     if terms.expiry <= utcnow():

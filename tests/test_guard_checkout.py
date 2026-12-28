@@ -9,6 +9,7 @@ from sqlalchemy import select, update
 from test_guard_accounts import guard, guard_db  # noqa: F401  (fixtures)
 from test_guard_mandates import signed, signer, submit, terms
 
+from agentpay.guard import checkout
 from agentpay.guard.agent_main import create_app
 from agentpay.guard.config import AgentSettings
 from agentpay.guard.models import Checkout, Mandate
@@ -116,11 +117,12 @@ async def test_over_the_budget_is_refused_with_the_reason(world, guard):  # noqa
 
 async def test_a_shop_not_on_the_mandate_is_refused(world, guard):  # noqa: F811
     _, m = await mandate(guard, shops=["other-shop"])
-    r = await ask(world.agent(), m, await world.cart(shoe_road=1))
-    assert (r.json()["state"], r.json()["reasons"]) == (
-        "refused",
-        ["This shop is not on the mandate"],
-    )
+    cart = await world.cart(shoe_road=1)
+    r = await ask(world.agent(), m, cart)
+    assert r.json()["state"] == "refused"
+    assert r.json()["reasons"] == ["This shop is not on the mandate"]
+    shown = await world.shop.get(f"/carts/{cart}", headers=bearer(AGENT))
+    assert shown.json()["locked"] is False
 
 
 async def test_a_revoked_mandate_is_refused_and_the_cart_stays_open(world, guard):  # noqa: F811
@@ -275,3 +277,38 @@ async def test_a_price_change_after_the_lock_changes_nothing(world, guard, sessi
         await s.execute(update(Product).values(price_cents=99999))
         await s.commit()
     assert (await ask(world.agent(), m, cart)).json()["total_cents"] == 6400
+
+
+async def test_a_cart_waiting_for_approval_stays_with_its_mandate(world, guard):  # noqa: F811
+    _, mine = await mandate(guard)
+    _, theirs = await mandate(guard, email="b@example.com", id="mnd_" + "3" * 32)
+    cart = await world.cart(shoe_trail=1)
+    agent = world.agent()
+    assert (await ask(agent, mine, cart)).json()["state"] == "approval_needed"
+    assert (await ask(agent, theirs, cart)).status_code == 409
+    assert (await ask(agent, mine, cart)).json()["state"] == "approval_needed"
+
+
+@pytest.mark.skipif(not POSTGRES, reason="SQLite has no row locks")
+async def test_no_revocation_lands_halfway_through_a_reservation(world, guard, monkeypatch):  # noqa: F811
+    who, m = await mandate(guard)
+    real, seen = checkout.held, []
+
+    async def revoke_meanwhile(session, mandate_id):
+        url = f"/keys/{who['key_id']}/revoke"
+        task = asyncio.create_task(guard.post(url, headers=who["headers"]))
+        done, _ = await asyncio.wait({task}, timeout=0.5)
+        seen.extend([task, bool(done)])
+        return await real(session, mandate_id)
+
+    monkeypatch.setattr(checkout, "held", revoke_meanwhile)
+    r = await ask(world.agent(), m, await world.cart(shoe_road=1))
+    task, finished_early = seen
+    assert (finished_early, r.json()["state"]) == (False, "reserved")
+    assert (await task).status_code == 200  # it goes through once the reservation is in
+
+
+def test_the_agent_key_may_not_be_the_shops_guard_key():
+    with pytest.raises(ValueError, match="must be different") as error:
+        AgentSettings(agent_key=CHECKOUT_KEY, shop_key=CHECKOUT_KEY)
+    assert CHECKOUT_KEY not in str(error.value)

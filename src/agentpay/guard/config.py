@@ -1,4 +1,4 @@
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -28,3 +28,10 @@ class AgentSettings(DatabaseSettings):
     shop_id: str = "demo-shop"  # the name mandates use for it
     shop_url: str = "http://localhost:8100"
     opa_url: str = "http://localhost:8181"
+
+    @model_validator(mode="after")
+    def keys_differ(self):
+        # Otherwise the agent's key would have the Guard's powers in the Shop.
+        if self.agent_key.get_secret_value() == self.shop_key.get_secret_value():
+            raise ValueError("the agent key and the Shop's guard key must be different")
+        return self
