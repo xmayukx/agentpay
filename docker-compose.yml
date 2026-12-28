@@ -142,6 +142,16 @@ services:
       shop: {condition: service_healthy}
       guard-agent: {condition: service_healthy}
 
+  # The web app. It reaches the shop only.
+  web:
+    build: ./web
+    networks: [shop]
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      SHOP_URL: http://shop:8100
+    depends_on:
+      shop: {condition: service_healthy}
+
   # Finishes payments left hanging by a crash, a timeout or a Shop that was down.
   guard-worker:
     build: .

@@ -8,6 +8,10 @@ See [docs/PLAN.md](docs/PLAN.md).
 
 The shop sells **Caliburn**, a made-up defence company: 20 invented drones, aircraft, robots and missiles. Nothing is real or for sale, and payments use Stripe test mode. The house rules stop an agent buying its fighter jets or missiles. Upgrading keeps your data: the old sample products are withdrawn from sale.
 
+## Web app
+
+`make up`, then open http://localhost:3000. To work on it: `cd web && npm install && npm run dev` (it reads the shop at `SHOP_URL`, default `http://localhost:8100`). So far it shows the catalogue; sign-in, the assistant, approvals and orders are next.
+
 ## Run it
 
 ```bash

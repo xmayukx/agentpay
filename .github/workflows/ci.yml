@@ -78,3 +78,19 @@ jobs:
       - run: >-
           curl --fail --silent -H "Authorization: Bearer $SHOP_AGENT_KEY"
           http://localhost:8100/products | grep wasp
+      - name: The web app shows the catalogue
+        run: >-
+          curl --fail --silent --retry 20 --retry-all-errors --retry-delay 2
+          http://localhost:3000/ | grep Wasp
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run: {working-directory: web}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json}
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
