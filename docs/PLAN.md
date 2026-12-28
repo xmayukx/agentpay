@@ -60,7 +60,9 @@ two fix rounds, the loop stops and asks the owner.
 | 0a capture timeout | merged: conduit #1, #2 |
 | 0b API key per caller | merged: conduit #3, #4 |
 | 0c provider calls outside the transaction | merged for create, capture and cancel: conduit #5, #6 |
-| 1 to 6 | not started |
+| 1a project setup | merged: agentpay #1, #2 |
+| 1b shop | merged: agentpay #3, #4 |
+| 2 to 6 | not started |
 
 ## Follow-ups left from Phase 0
 
