@@ -2,6 +2,7 @@ import asyncio
 import base64
 import json
 import time
+from datetime import timedelta
 
 import pytest
 from conftest import POSTGRES
@@ -9,7 +10,7 @@ from sqlalchemy import update
 from test_guard_accounts import enrol, guard, guard_db, member, new_key  # noqa: F401  (fixtures)
 
 from agentpay.guard import mandates
-from agentpay.guard.models import Mandate
+from agentpay.guard.models import Mandate, utcnow
 
 
 async def signer(guard, email="a@example.com"):  # noqa: F811
@@ -161,3 +162,52 @@ async def test_limits_altered_in_the_database_cannot_be_used(guard, guard_db):  
         await s.refresh(mandate)
         with pytest.raises(mandates.Refused, match="signature"):
             await mandates.verified_terms(s, mandate)
+
+
+@pytest.mark.parametrize("field", ["key_id", "user_id"])
+async def test_an_escaped_nul_in_an_id_is_a_422(guard, field):  # noqa: F811
+    who = await signer(guard)
+    payload = json.dumps(terms(who) | {field: "key_\x00"})
+    assert "\\u0000" in payload  # the escape, which only shows after parsing
+    assert (await submit(guard, who, payload)).status_code == 422
+
+
+async def test_resending_after_the_key_is_revoked_returns_the_same_one(guard):  # noqa: F811
+    who = await signer(guard)
+    body = signed(who, json.dumps(terms(who)))
+    await guard.post("/mandates", json=body, headers=who["headers"])
+    await guard.post(f"/keys/{who['key_id']}/revoke", headers=who["headers"])
+    r = await guard.post("/mandates", json=body, headers=who["headers"])
+    assert (r.status_code, r.json()["status"]) == (200, "unusable")
+
+
+async def test_live_mandates_are_capped_and_the_list_is_paged(guard):  # noqa: F811
+    who = await signer(guard)
+    ids = [f"mnd_{n:032x}" for n in range(21)]
+    codes = [(await submit(guard, who, id=i)).status_code for i in ids]
+    assert codes == [201] * 20 + [409]
+    page = await guard.get("/mandates?limit=5&offset=18", headers=who["headers"])
+    assert len(page.json()) == 2
+    await guard.post(f"/mandates/{ids[0]}/revoke", headers=who["headers"])
+    assert (await submit(guard, who, id=ids[20])).status_code == 201
+
+
+async def test_expiry_is_read_from_what_was_signed(guard, guard_db):  # noqa: F811
+    who = await signer(guard)
+    mandate_id = (await submit(guard, who)).json()["id"]
+    async with guard_db() as s:
+        await s.execute(update(Mandate).values(expires_at=utcnow() - timedelta(days=1)))
+        await s.commit()
+    shown = (await guard.get(f"/mandates/{mandate_id}", headers=who["headers"])).json()
+    assert shown["status"] == "active"  # still spendable, so still shown as such
+
+
+async def test_a_locked_read_sees_a_revocation(guard, guard_db):  # noqa: F811
+    who = await signer(guard)
+    mandate_id = (await submit(guard, who)).json()["id"]
+    async with guard_db() as s:
+        await mandates.get(s, who["user_id"], mandate_id)
+        await s.commit()
+        await guard.post(f"/mandates/{mandate_id}/revoke", headers=who["headers"])
+        fresh = await mandates.get(s, who["user_id"], mandate_id, lock=True)
+        assert fresh.revoked_at is not None

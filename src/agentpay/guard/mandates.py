@@ -11,15 +11,16 @@ from typing import Annotated, Literal
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentpay.guard import crypto
-from agentpay.guard.models import Mandate, SigningKey, as_utc, utcnow
+from agentpay.guard.models import Mandate, SigningKey, User, utcnow
 
 MAX_LIFETIME = timedelta(days=90)
 MAX_CENTS = 100_000_000  # $1,000,000
+MAX_LIVE_MANDATES = 20  # neither revoked nor expired
 
 Cents = Annotated[int, Field(gt=0, le=MAX_CENTS)]
 ShopId = Annotated[str, Field(pattern=r"^[a-z0-9-]{1,40}$")]
@@ -31,8 +32,8 @@ class Terms(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
     id: str = Field(pattern=r"^mnd_[0-9a-f]{32}$")  # chosen by the browser
-    user_id: str = Field(max_length=32)
-    key_id: str = Field(max_length=32)
+    user_id: str = Field(pattern=r"^usr_[0-9a-f]{24}$")
+    key_id: str = Field(pattern=r"^key_[0-9a-f]{24}$")
     shops: list[ShopId] = Field(min_length=1, max_length=20)
     currency: Literal["USD"]
     per_order_cents: Cents
@@ -52,6 +53,10 @@ class Terms(BaseModel):
 
 class Refused(Exception):
     """A mandate that cannot be used, with the reason to show."""
+
+
+class Expired(Refused):
+    pass
 
 
 def signed_message(payload: str) -> bytes:
@@ -100,7 +105,7 @@ async def verified_terms(session: AsyncSession, mandate: Mandate) -> Terms:
     if terms.id != mandate.id:
         raise Refused("The signature does not match the mandate")
     if terms.expiry <= utcnow():
-        raise Refused("The mandate has expired")
+        raise Expired("The mandate has expired")
     return terms
 
 
@@ -116,14 +121,28 @@ async def create(
         return found
 
     try:
+        # A stored one is returned as it is, even if its key has been revoked since.
+        stored = await session.get(Mandate, parse(payload).id)
+        sent = (user_id, payload, signature)
+        if stored and (stored.user_id, stored.payload, stored.signature) == sent:
+            return stored, False
         terms = await _check_signature(session, user_id, payload, signature)
     except Refused as refused:
         raise HTTPException(422, str(refused)) from None
+    # So that two new mandates cannot both pass the count.
+    await session.execute(select(User.id).where(User.id == user_id).with_for_update())
     if found := await existing(terms.id):
         return found, False
     now = utcnow()
     if not now < terms.expiry <= now + MAX_LIFETIME:
         raise HTTPException(422, f"Expiry must be within the next {MAX_LIFETIME.days} days")
+    live = await session.scalar(
+        select(func.count())
+        .select_from(Mandate)
+        .where(Mandate.user_id == user_id, Mandate.revoked_at.is_(None), Mandate.expires_at > now)
+    )
+    if live >= MAX_LIVE_MANDATES:
+        raise HTTPException(409, "Too many live mandates; revoke one first")
     mandate = Mandate(
         id=terms.id,
         user_id=user_id,
@@ -146,22 +165,29 @@ async def create(
 async def status(session: AsyncSession, mandate: Mandate) -> str:
     if mandate.revoked_at is not None:
         return "revoked"
-    if as_utc(mandate.expires_at) <= utcnow():
-        return "expired"
     try:
         await verified_terms(session, mandate)
+    except Expired:
+        return "expired"
     except Refused:
         return "unusable"  # its key was revoked, or the row was altered
     return "active"
 
 
-async def mandates_of(session: AsyncSession, user_id: str) -> list[Mandate]:
-    query = select(Mandate).where(Mandate.user_id == user_id).order_by(Mandate.created_at)
+async def mandates_of(
+    session: AsyncSession, user_id: str, limit: int, offset: int
+) -> list[Mandate]:
+    """Newest first."""
+    query = select(Mandate).where(Mandate.user_id == user_id)
+    query = query.order_by(Mandate.created_at.desc(), Mandate.id).limit(limit).offset(offset)
     return list((await session.execute(query)).scalars())
 
 
 async def get(session: AsyncSession, user_id: str, mandate_id: str, *, lock=False) -> Mandate:
-    mandate = await session.get(Mandate, mandate_id, with_for_update=lock or None)
+    # A locked read must be a fresh one, not what this session loaded earlier.
+    mandate = await session.get(
+        Mandate, mandate_id, with_for_update=lock or None, populate_existing=lock
+    )
     if mandate is None or mandate.user_id != user_id:  # someone else's looks absent
         raise HTTPException(404, "No such mandate")
     return mandate
