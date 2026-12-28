@@ -312,6 +312,6 @@ async def test_no_revocation_lands_halfway_through_a_reservation(world, guard, m
 
 
 def test_the_agent_key_may_not_be_the_shops_guard_key():
-    with pytest.raises(ValueError, match="must be different") as error:
+    with pytest.raises(ValueError, match="must all be different") as error:
         AgentSettings(agent_key=CHECKOUT_KEY, shop_key=CHECKOUT_KEY)
     assert CHECKOUT_KEY not in str(error.value)

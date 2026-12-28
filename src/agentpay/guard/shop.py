@@ -70,8 +70,10 @@ async def lock_cart(client: httpx.AsyncClient, key: str, cart_id: str) -> Order:
     return order
 
 
-async def mark_paid(client: httpx.AsyncClient, key: str, order_id: str, payment: dict) -> bool:
-    """True once the Shop has it. The Shop accepts the same payment again."""
+async def mark_paid(
+    client: httpx.AsyncClient, key: str, order_id: str, payment: dict
+) -> str | None:
+    """None once the Shop has it, else what went wrong. The Shop accepts a repeat."""
     try:
         reply = await client.post(
             f"/orders/{order_id}/paid",
@@ -79,5 +81,5 @@ async def mark_paid(client: httpx.AsyncClient, key: str, order_id: str, payment:
             headers={"Authorization": f"Bearer {key}"},
         )
     except httpx.HTTPError:
-        return False
-    return reply.status_code == 200
+        return "the shop did not answer"
+    return None if reply.status_code == 200 else f"the shop answered {reply.status_code}"

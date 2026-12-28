@@ -77,4 +77,4 @@ It reports altered, missing, added and rewritten entries. A refusal the agent re
 
 The Guard pays through [Conduit](https://github.com/xmayukx/conduit), in test mode. Start Conduit from its own repository with a key for each caller, for example `API_KEYS=agentpay:write:<GUARD_CONDUIT_KEY>,dashboard:read:<another key>` and `DASHBOARD_API_KEY=<the read key>`, so its dashboard can look but not move money.
 
-A cart gets at most one payment, however often or whenever it is retried. Budget is freed only when Conduit says the payment failed or was canceled.
+A cart gets at most one payment, however often or whenever it is retried. A mandate revoked or expired before the money is taken stops the payment, and any hold is canceled; one already being captured goes through. Budget is freed only when Conduit says the payment failed or was canceled.

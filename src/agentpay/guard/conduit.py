@@ -60,3 +60,8 @@ class Conduit:
         return await self._call(
             "POST", f"/payments/{payment_id}/capture", repeat_key=f"agentpay:{cart_id}:capture"
         )
+
+    async def cancel(self, cart_id: str, payment_id: str) -> Payment:
+        return await self._call(
+            "POST", f"/payments/{payment_id}/cancel", repeat_key=f"agentpay:{cart_id}:cancel"
+        )

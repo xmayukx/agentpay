@@ -54,7 +54,7 @@ class AgentSettings(AuditSettings):
     @model_validator(mode="after")
     def keys_differ(self):
         # Otherwise the agent's key would have the Guard's powers in the Shop.
-        others = (self.shop_key.get_secret_value(), self.conduit_key.get_secret_value())
-        if self.agent_key.get_secret_value() in others:
-            raise ValueError("the agent key must be different from the Shop's and Conduit's")
+        keys = (self.agent_key, self.shop_key, self.conduit_key)
+        if len({key.get_secret_value() for key in keys}) != len(keys):
+            raise ValueError("the agent's, the Shop's and Conduit's keys must all be different")
         return self
