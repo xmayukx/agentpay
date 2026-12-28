@@ -10,7 +10,7 @@ The shop sells **Caliburn**, a made-up defence company: 20 invented drones, airc
 
 ## Web app
 
-`make up`, then open http://localhost:3000. To work on it: `cd web && npm install && npm run dev` (it reads the shop at `SHOP_URL`, default `http://localhost:8100`). It shows the catalogue, lets you make a demo account, and signs your spending limit with a key that your browser makes and cannot export. Approvals and orders screens are next.
+`make up`, then open http://localhost:3000. To work on it: `cd web && npm install && npm run dev` (it reads the shop at `SHOP_URL`, default `http://localhost:8100`). It shows the catalogue, lets you make a demo account, and signs your spending limit with a key that your browser makes and cannot export. Orders over the per-order limit wait on the Approvals page, where your browser signs your yes; Orders shows each one with its history from the audit record.
 
 The assistant needs the chat server. With an API key: `docker compose --profile chat up --build`. With an `ant auth login` sign-in, which a container cannot use, run the chat server on your computer and point the web app at it:
 

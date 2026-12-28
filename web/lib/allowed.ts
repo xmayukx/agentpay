@@ -1,12 +1,14 @@
 /** The calls a page may make of the Guard. Anything not listed here does not exist. */
 const CALLS: Record<"GET" | "POST", RegExp[]> = {
-  GET: [/^me$/, /^keys$/, /^mandates$/],
+  GET: [/^me$/, /^keys$/, /^mandates$/, /^orders$/, /^approvals$/, /^audit$/],
   POST: [
     /^users$/,
     /^keys$/,
     /^keys\/key_[0-9a-f]{24}\/revoke$/,
     /^mandates$/,
     /^mandates\/mnd_[0-9a-f]{32}\/revoke$/,
+    /^approvals\/cart_[0-9a-f]{24}$/,
+    /^approvals\/cart_[0-9a-f]{24}\/reject$/,
   ],
 };
 

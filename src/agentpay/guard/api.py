@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentpay import ticket
@@ -221,6 +222,22 @@ def order_out(row: Checkout) -> dict:
         "currency": row.currency,
         "content_hash": row.content_hash,
     }
+
+
+@router.get("/orders")
+async def my_orders(
+    db: Db,
+    user: Me,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0, le=10**9)] = 0,
+):
+    """Everything the agent asked to buy for you, whatever became of it, newest first."""
+    query = select(Checkout).where(Checkout.user_id == user.id)
+    query = query.order_by(Checkout.updated_at.desc(), Checkout.cart_id)
+    rows = (await db.execute(query.limit(limit).offset(offset))).scalars()
+    return [
+        order_out(row) | {"order_id": row.order_id, "updated_at": row.updated_at} for row in rows
+    ]
 
 
 class SignedApproval(Body):

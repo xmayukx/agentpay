@@ -27,3 +27,13 @@ function explain(detail: unknown): string {
   }
   return "That did not work. Try again.";
 }
+
+/** Every item of a list the Guard hands out a page at a time. */
+export async function all<T>(url: string): Promise<T[]> {
+  const found: T[] = [];
+  for (;;) {
+    const page = await call<T[]>(`${url}?limit=100&offset=${found.length}`);
+    found.push(...page);
+    if (page.length < 100) return found;
+  }
+}

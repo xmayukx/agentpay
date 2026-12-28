@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { allowed, paging } from "./allowed.ts";
+import { timeline } from "./orders.ts";
 import { events, receipt } from "./steps.ts";
 import { base64, cents, dollars, mandateId } from "./terms.ts";
 
@@ -25,7 +26,8 @@ test("ids and base64 have the shapes the Guard expects", () => {
 test("only listed calls reach the Guard", () => {
   assert.ok(allowed("GET", "mandates"));
   assert.ok(allowed("POST", `keys/key_${"a".repeat(24)}/revoke`));
-  for (const path of ["audit", "sessions", "me/../audit", "mandates/x/chat-ticket", "healthz"]) {
+  assert.ok(allowed("POST", `approvals/cart_${"b".repeat(24)}/reject`));
+  for (const path of ["audit/verify", "sessions", "me/../audit", "mandates/x/chat-ticket", "healthz"]) {
     assert.ok(!allowed("GET", path) && !allowed("POST", path), path);
   }
 });
@@ -53,4 +55,17 @@ test("a receipt comes only from a checkout answer", () => {
   assert.deepEqual(paid, { label: "Paid (test money)", tone: "ok", total: "$4,800", reasons: [], order: "" });
   assert.equal(receipt('{"state":"unheard_of"}'), null);
   assert.equal(receipt("No answer from checkout"), null);
+});
+
+test("a timeline holds one order's entries, oldest first", () => {
+  const entries = [
+    { seq: 3, at: "c", hash: "h3", event: "payment.captured", data: { cart_id: "a" } },
+    { seq: 2, at: "b", hash: "h2", event: "checkout.decided", data: { cart_id: "b", state: "refused" } },
+    { seq: 1, at: "a", hash: "h1", event: "checkout.decided",
+      data: { cart_id: "a", state: "approval_needed", reasons: ["over"] } },
+  ];
+  assert.deepEqual(timeline("a", entries).map((m) => [m.what, m.why]), [
+    ["The Guard held it for your approval", "over"],
+    ["Paid with test money", ""],
+  ]);
 });
