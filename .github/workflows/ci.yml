@@ -152,3 +152,17 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm audit --omit=dev --audit-level=high
+  failures:  # the design's failure table, against real containers and a real Conduit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        # A fixed commit: a change in Conduit is taken on purpose, not met by surprise.
+        with:
+          repository: xmayukx/conduit
+          ref: 082e2861f6cdcd614628ba02803deddc97658646
+          path: conduit
+      - uses: astral-sh/setup-uv@v6
+        with: {version: "0.9.x"}
+      - run: CONDUIT_DIR="$PWD/conduit" ./tests/live/run.sh

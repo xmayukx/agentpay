@@ -1,0 +1,22 @@
+# Added to Conduit's own compose file for the live tests: it accepts the Guard's key, and
+# only this computer can reach it.
+services:
+  db:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  api:
+    env_file: !reset []  # nothing from a developer's own Conduit settings
+    ports: !override ["127.0.0.1:8000:8000"]
+    environment:
+      API_KEYS: ${API_KEYS}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ""  # no collector here
+    networks:
+      default: {}
+      pay:
+        aliases: [conduit]
+
+networks:
+  pay:
+    name: agentpay-live-pay
+    external: true
