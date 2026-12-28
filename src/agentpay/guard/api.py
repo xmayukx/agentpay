@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -156,8 +156,14 @@ async def add_mandate(response: Response, db: Db, user: Me, body: SignedMandate)
 
 
 @router.get("/mandates")
-async def list_mandates(db: Db, user: Me):
-    return [await mandate_out(db, m) for m in await mandates.mandates_of(db, user.id)]
+async def list_mandates(
+    db: Db,
+    user: Me,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0, le=10**9)] = 0,
+):
+    found = await mandates.mandates_of(db, user.id, limit, offset)
+    return [await mandate_out(db, m) for m in found]
 
 
 @router.get("/mandates/{mandate_id}")

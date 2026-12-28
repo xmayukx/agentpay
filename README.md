@@ -47,4 +47,4 @@ A limit is JSON text with exactly these fields. Amounts are cents, `expires_at` 
  "currency":"USD","per_order_cents":8000,"total_cents":20000,"expires_at":1800000000}
 ```
 
-Sign `agentpay:mandate:v1:` followed by that exact text, and send `{"payload": <the text>, "signature": <base64>}` to `POST /mandates`. `GET /mandates`, `GET /mandates/{id}` and `POST /mandates/{id}/revoke` list, show and cancel. Revoking a key also disables every limit it signed.
+Sign `agentpay:mandate:v1:` followed by that exact text, and send `{"payload": <the text>, "signature": <base64>}` to `POST /mandates`. `GET /mandates`, `GET /mandates/{id}` and `POST /mandates/{id}/revoke` list, show and cancel. Revoking a key also disables every limit it signed. A user can have 20 live limits; the list is newest first and takes `limit` and `offset`.
