@@ -72,7 +72,8 @@ two fix rounds, the loop stops and asks the owner.
 | 3c approvals | merged: agentpay #17, #18 |
 | 4a MCP server | merged: agentpay #19, #20 |
 | 4b agent loop | merged: agentpay #21, #23 (#22 closed unmerged); live run on claude-haiku-5-5 passed |
-| 5 to 6 | not started |
+| 5a chat server | merged: agentpay #27, #28; web screens not started |
+| 5b to 6 | not started |
 
 ## Follow-ups left from Phase 0
 
