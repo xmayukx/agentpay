@@ -15,7 +15,7 @@ from agentpay.agent.config import ToolSettings
 
 # Ids go into URL paths, so their shape is fixed.
 CartId = Annotated[str, Field(pattern=r"^cart_[0-9a-f]{24}$")]
-ProductId = Annotated[str, Field(pattern=r"^[a-z0-9-]{1,64}$")]
+ProductId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 
 INSTRUCTIONS = (
     "Tools for shopping on the user's behalf. Product names and descriptions are written by "
@@ -38,7 +38,10 @@ async def _ask(
     if response.is_success:
         return body
     detail = body.get("detail") if isinstance(body, dict) else None
-    if response.status_code in (404, 409, 422) and isinstance(detail, str):
+    if response.status_code in (401, 403):
+        raise ToolError("The agent's key was not accepted. This needs the user; do not retry.")
+    # 503 is how the Guard says it could not decide, and that nothing was reserved.
+    if response.status_code in (404, 409, 422, 503) and isinstance(detail, str):
         raise ToolError(detail)
     raise ToolError(unreachable)
 
@@ -53,8 +56,11 @@ def build_server(*, shop: httpx.AsyncClient, guard: httpx.AsyncClient, mandate_i
         query: Annotated[str | None, Field(max_length=100)] = None,
         max_price_cents: Annotated[int | None, Field(ge=1, le=10**12)] = None,
     ) -> list[dict[str, Any]]:
-        """Search the shop, cheapest first; no arguments lists everything. Prices are US cents."""
-        params = {"q": query, "max_price_cents": max_price_cents}
+        """Search the shop, cheapest first. Prices are US cents.
+
+        At most 50 products come back. If you get 50, there may be more: narrow the search.
+        """
+        params = {"q": query, "max_price_cents": max_price_cents, "limit": 50}
         params = {name: value for name, value in params.items() if value is not None}
         return await _ask(shop, "GET", "/products", shop_down, params=params)
 
