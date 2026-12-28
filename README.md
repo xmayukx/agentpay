@@ -35,6 +35,14 @@ make test       # unit and service tests
 make test-live  # the table above; stop the demo first, and keep Conduit next to this repository
 ```
 
+## Watching it run
+
+Prometheus collects numbers from every AgentPay service and from Conduit, Grafana draws them and Jaeger shows each purchase as one trace. Here are the targets during a test run, all up:
+
+![Prometheus targets, all up](docs/img/prometheus-targets.png)
+
+Measured speed, behaviour under failure and more screenshots are in [docs/RESULTS.md](docs/RESULTS.md).
+
 ## Run the demo
 
 The demo is written for Docker Desktop on a Mac. You need Docker Desktop, [uv](https://docs.astral.sh/uv/), the [Conduit](https://github.com/xmayukx/conduit) repository next to this one, and a Claude sign-in (`ant auth login`, or `ANTHROPIC_API_KEY`; each message costs a little).

@@ -14,7 +14,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 SHOP = "http://localhost:8100"
 USER_API = "http://localhost:8200"
 CHECKOUT = "http://localhost:8201"
-AGENTPAY = ["docker", "compose", "-p", "agentpay-live"]
+AGENTPAY = ["docker", "compose", "-p", os.environ.get("STACK", "agentpay-live")]
 
 
 def bearer(key: str) -> dict:

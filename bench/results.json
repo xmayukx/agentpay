@@ -1,0 +1,74 @@
+{
+  "where": {
+    "date": "2026-12-29",
+    "os": "Darwin",
+    "cpu": "arm64"
+  },
+  "steady": {
+    "seconds": 300,
+    "agents": 8,
+    "checkouts": 1526,
+    "per_second": 5.1,
+    "states": {
+      "refused": 240,
+      "approval_needed": 160,
+      "paid": 1126
+    },
+    "approvals_too_late": 0,
+    "milliseconds": {
+      "refused": {
+        "p50": 23,
+        "p95": 36,
+        "p99": 64,
+        "max": 109
+      },
+      "approval_needed": {
+        "p50": 22,
+        "p95": 33,
+        "p99": 52,
+        "max": 121
+      },
+      "paid": {
+        "p50": 54,
+        "p95": 87,
+        "p99": 153,
+        "max": 288
+      }
+    }
+  },
+  "flat_out": {
+    "seconds": 30,
+    "agents": 8,
+    "paid": 1465,
+    "not_paid": 0,
+    "paid_per_second": 48.8,
+    "milliseconds": {
+      "p50": 139,
+      "p95": 180,
+      "p99": 201,
+      "max": 235
+    }
+  },
+  "burst": {
+    "at_once": 100,
+    "budget_for": 40,
+    "accepted": 40,
+    "refused": 60,
+    "charged": 40,
+    "all_answered_seconds": 1.1
+  },
+  "repeats": {
+    "asked": 30,
+    "charged": 1
+  },
+  "outage": {
+    "orders": 20,
+    "held_while_down": 20,
+    "agents_answered_after_seconds": 30,
+    "down_seconds_at_least": 45,
+    "all_paid_seconds_after_return": 11,
+    "charged": 20
+  },
+  "audit": "The audit log is intact.",
+  "payments_charged_twice": 0
+}

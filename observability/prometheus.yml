@@ -7,3 +7,6 @@ scrape_configs:
     static_configs:
       - targets: ["shop:8100", "guard:8200", "guard-agent:8201", "guard-worker:9100"]
       - targets: ["chat-relay:8300"]
+  - job_name: conduit  # up when Conduit publishes port 8000 on this computer
+    static_configs:
+      - targets: ["host.docker.internal:8000"]

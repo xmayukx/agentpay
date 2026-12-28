@@ -90,3 +90,13 @@ two fix rounds, the loop stops and asks the owner.
 - Conduit: settle a crashed authorization that is never retried (it stays `created`).
 - Conduit: a Razorpay refund has no idempotency key, so a repeat after a lost reply can refund twice.
 - Conduit: the fault benchmarks have not been re-run since 0c.
+
+## Showing the project
+
+| Phase | Status |
+| --- | --- |
+| 1 theme | approved |
+| 2 measurements and dashboards | in review |
+| 3 README with diagrams | not started |
+| 4 social slides | not started |
+| 5 demo video | not started |

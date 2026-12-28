@@ -7,3 +7,6 @@ scrape_configs:
     static_configs:
       - targets: ["shop:8100", "guard:8200", "guard-agent:8201", "guard-worker:9100"]
       - targets: ["host.docker.internal:8300"]
+  - job_name: conduit
+    static_configs:
+      - targets: ["host.docker.internal:8000"]
