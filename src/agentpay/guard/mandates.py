@@ -71,15 +71,20 @@ def _no_repeats(pairs: list[tuple]) -> dict:
     return dict(pairs)
 
 
-def parse(payload: str) -> Terms:
+def parse_signed[Signed: BaseModel](payload: str, shape: type[Signed], what: str) -> Signed:
+    """Strictly: nothing signed is read loosely or ignored."""
     try:
         data = json.loads(payload, object_pairs_hook=_no_repeats)
-        return Terms.model_validate(data)
+        return shape.model_validate(data)
     except ValidationError as exc:
         where = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
-        raise Refused(f"Not a valid mandate: {where}") from None
+        raise Refused(f"Not a valid {what}: {where}") from None
     except (ValueError, RecursionError) as exc:
-        raise Refused(f"Not a valid mandate: {exc}") from None
+        raise Refused(f"Not a valid {what}: {exc}") from None
+
+
+def parse(payload: str) -> Terms:
+    return parse_signed(payload, Terms, "mandate")
 
 
 async def _check_signature(

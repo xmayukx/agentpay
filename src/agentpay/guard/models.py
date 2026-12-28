@@ -113,6 +113,10 @@ class Checkout(Base):
     # is the same request.
     create_sent: Mapped[bool] = mapped_column(default=False, server_default=false())
     provider: Mapped[str | None] = mapped_column(String(32))
+    # The user's signed yes, for an order over the per-order limit.
+    approval_payload: Mapped[str | None] = mapped_column(Text)
+    approval_signature: Mapped[str | None] = mapped_column(String(88))
+    approval_key_id: Mapped[str | None] = mapped_column(String(32))
     # For the recovery worker: how often it has tried, and when to try next.
     tries: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     next_try_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

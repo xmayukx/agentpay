@@ -20,6 +20,7 @@ from agentpay.guard.models import Checkout, Mandate, Throttle, as_utc, utcnow
 
 RESERVED, APPROVAL_NEEDED, REFUSED, PAID = "reserved", "approval_needed", "refused", "paid"
 FAILED = "failed"  # the payment did not go through; the cart is finished
+REJECTED = "rejected"  # the user said no; the cart is finished
 HOLDS_BUDGET = (RESERVED, PAID)
 
 
