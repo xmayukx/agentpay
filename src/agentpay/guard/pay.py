@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from agentpay.guard import audit, mandates, shop
 from agentpay.guard.checkout import FAILED, PAID, RESERVED, Decision
 from agentpay.guard.conduit import NOT_TAKEN, TAKEN, Conduit, Unknown
-from agentpay.guard.config import AgentSettings
+from agentpay.guard.config import PaymentSettings
 from agentpay.guard.models import Checkout, Mandate, utcnow
 
 log = logging.getLogger(__name__)
@@ -26,7 +26,7 @@ async def _load(session: AsyncSession, cart_id: str, *, lock: bool = False) -> C
 
 
 async def _settle(
-    session: AsyncSession, row: Checkout, state: str, reasons: list[str], settings: AgentSettings
+    session: AsyncSession, row: Checkout, state: str, reasons: list[str], settings: PaymentSettings
 ) -> None:
     """Move a locked reservation to paid or failed. Commits."""
     row.state, row.reasons, row.updated_at = state, reasons, utcnow()
@@ -55,7 +55,7 @@ async def _why_not(session: AsyncSession, mandate_id: str) -> str | None:
 
 
 async def _charge(
-    session: AsyncSession, cart_id: str, conduit: Conduit, settings: AgentSettings
+    session: AsyncSession, cart_id: str, conduit: Conduit, settings: PaymentSettings
 ) -> None:
     """A reservation may be old by now. Money is only taken if the mandate still holds."""
     row = await _load(session, cart_id, lock=True)
@@ -106,7 +106,7 @@ async def _charge(
 
 
 async def _tell_the_shop(
-    session: AsyncSession, cart_id: str, client: httpx.AsyncClient, settings: AgentSettings
+    session: AsyncSession, cart_id: str, client: httpx.AsyncClient, settings: PaymentSettings
 ) -> None:
     row = await _load(session, cart_id)
     if row.state != PAID or row.shop_told:
@@ -135,7 +135,7 @@ async def pay(
     *,
     conduit: Conduit,
     shop_client: httpx.AsyncClient,
-    settings: AgentSettings,
+    settings: PaymentSettings,
 ) -> Decision:
     """Take a reserved cart as far as it can go now, and say where it stands."""
     row = await _load(session, cart_id)

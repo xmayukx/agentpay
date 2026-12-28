@@ -118,6 +118,26 @@ services:
       timeout: 3s
       retries: 30
 
+  # Finishes payments left hanging by a crash, a timeout or a Shop that was down.
+  guard-worker:
+    build: .
+    networks: [guard, checkout]
+    command: python -m agentpay.guard.worker
+    restart: unless-stopped
+    environment:
+      <<: *guard-env
+      GUARD_SHOP_KEY: ${SHOP_GUARD_KEY:-}
+      GUARD_SHOP_URL: http://shop:8100
+      GUARD_CONDUIT_URL: ${GUARD_CONDUIT_URL:-http://host.docker.internal:8000}
+      GUARD_CONDUIT_KEY: ${GUARD_CONDUIT_KEY:-}
+      GUARD_AUDIT_KEY: ${GUARD_AUDIT_KEY:-}
+      GUARD_AUDIT_FILE: /audit/checkpoints.jsonl
+    volumes: ["audit:/audit"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      guard-setup: {condition: service_completed_successfully}
+      shop: {condition: service_healthy}
+
 volumes:
   pgdata:
   guard-pgdata:

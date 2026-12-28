@@ -39,22 +39,36 @@ class Settings(AuditSettings):
     signup_attempts: int = Field(default=10, ge=1)
 
 
-class AgentSettings(AuditSettings):
-    """For the checkout app. The keys have no default on purpose."""
+class PaymentSettings(AuditSettings):
+    """For anything that takes money: the checkout app and the recovery worker."""
 
-    agent_key: SecretStr = Field(min_length=16)  # what the agent presents to the Guard
     shop_key: SecretStr = Field(min_length=16)  # the Shop's guard key
-    shop_id: str = "demo-shop"  # the name mandates use for it
     shop_url: str = "http://localhost:8100"
-    opa_url: str = "http://localhost:8181"
     conduit_url: str = "http://localhost:8000"
     conduit_key: SecretStr = Field(min_length=16)  # a Conduit key with write scope
     conduit_provider: str | None = None  # None or empty lets Conduit choose
+    # How often the worker looks, and how long it leaves a new checkout alone.
+    worker_seconds: float = Field(default=10, ge=1)
+    worker_grace_seconds: float = Field(default=30, ge=0)
 
     @model_validator(mode="after")
-    def keys_differ(self):
-        # Otherwise the agent's key would have the Guard's powers in the Shop.
-        keys = (self.agent_key, self.shop_key, self.conduit_key)
-        if len({key.get_secret_value() for key in keys}) != len(keys):
+    def shop_and_conduit_differ(self):
+        if self.shop_key.get_secret_value() == self.conduit_key.get_secret_value():
+            raise ValueError("the agent's, the Shop's and Conduit's keys must all be different")
+        return self
+
+
+class AgentSettings(PaymentSettings):
+    """For the checkout app. The keys have no default on purpose."""
+
+    agent_key: SecretStr = Field(min_length=16)  # what the agent presents to the Guard
+    shop_id: str = "demo-shop"  # the name mandates use for it
+    opa_url: str = "http://localhost:8181"
+
+    @model_validator(mode="after")
+    def agent_key_is_its_own(self):
+        # Otherwise the agent's key would have the Guard's powers in the Shop or Conduit.
+        others = (self.shop_key.get_secret_value(), self.conduit_key.get_secret_value())
+        if self.agent_key.get_secret_value() in others:
             raise ValueError("the agent's, the Shop's and Conduit's keys must all be different")
         return self
