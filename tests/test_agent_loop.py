@@ -1,13 +1,19 @@
 """The loop against a scripted model: real SDK, real tools, real Shop and Guard."""
 
 import asyncio
+import contextlib
 import json
 import os
+import pty
+import select
+import signal
 import sys
+import time
 from asyncio.subprocess import PIPE
 
 import httpx2
-from anthropic import AsyncAnthropic
+import pytest
+from anthropic import APIError, AsyncAnthropic
 from mcp import Client
 from test_agent_tools import tools
 from test_guard_accounts import guard, guard_db  # noqa: F401  (fixtures)
@@ -37,14 +43,15 @@ def stream_of(blocks, stop_reason):
         if block["type"] == "text":
             start = {"type": "text", "text": ""}
             delta = {"type": "text_delta", "text": block["text"]}
+        elif block["type"] == "fallback":
+            start, delta = block, None
         else:
             start = {"type": "tool_use", "id": f"toolu_{index}", "name": block["name"], "input": {}}
             delta = {"type": "input_json_delta", "partial_json": json.dumps(block["input"])}
-        events += [
-            {"type": "content_block_start", "index": index, "content_block": start},
-            {"type": "content_block_delta", "index": index, "delta": delta},
-            {"type": "content_block_stop", "index": index},
-        ]
+        events.append({"type": "content_block_start", "index": index, "content_block": start})
+        if delta:
+            events.append({"type": "content_block_delta", "index": index, "delta": delta})
+        events.append({"type": "content_block_stop", "index": index})
     events += [
         {"type": "message_delta", "delta": {"stop_reason": stop_reason}, "usage": usage},
         {"type": "message_stop"},
@@ -155,7 +162,7 @@ async def test_a_cut_off_turn_runs_no_tools(world, guard):  # noqa: F811
     model = Model(([use("add_to_cart", product_id="shoe-road")], "max_tokens"))
     events, agent = await run(model, server)
     assert events == [{"type": "done", "reason": "max_tokens"}]
-    assert [m["role"] for m in agent.messages] == ["user"]
+    assert agent.messages == []  # nothing is left to be acted on later
 
 
 async def test_a_model_that_never_stops_is_stopped(world, guard):  # noqa: F811
@@ -185,3 +192,94 @@ async def test_with_no_sign_in_the_chat_says_so_and_nothing_else():
     _, errors = await asyncio.wait_for(process.communicate(b"hi\n"), 30)
     assert process.returncode == 1
     assert errors.decode().strip() == SIGN_IN
+
+
+async def test_a_refused_models_tool_calls_are_neither_run_nor_sent_back(world, guard):  # noqa: F811
+    server = await tools(world, guard)
+    switch = {
+        "type": "fallback",
+        "from": {"model": "claude-opus-5-6"},
+        "to": {"model": "claude-opus-4-8"},
+        "trigger": {"type": "refusal", "category": "cyber"},
+    }
+    model = Model(
+        (
+            [
+                use("request_checkout", cart_id="cart_" + "0" * 24),
+                switch,
+                use("search_products"),
+            ],
+            "tool_use",
+        ),
+        ([say("Here.")], "end_turn"),
+    )
+    events, agent = await run(model, server)
+    assert [e["name"] for e in events if e["type"] == "tool_call"] == ["search_products"]
+    sent_back = agent.messages[1]["content"]
+    assert [b.type for b in sent_back] == ["fallback", "tool_use"]
+    assert len(agent.messages[2]["content"]) == 1  # one result, for the call that ran
+
+
+@pytest.mark.parametrize("stop_reason", ["refusal", "end_turn"])
+async def test_a_message_that_got_no_answer_is_forgotten(world, guard, stop_reason):  # noqa: F811
+    model = Model(([], stop_reason))
+    events, agent = await run(model, await tools(world, guard))
+    assert events[-1]["type"] == "done" and agent.messages == []
+
+
+async def test_an_api_error_leaves_no_order_behind(world, guard):  # noqa: F811
+    def overloaded(request):
+        return httpx2.Response(400, json={"type": "error", "error": {"message": "no"}})
+
+    claude = AsyncAnthropic(
+        api_key="not-a-real-key",
+        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(overloaded)),
+    )
+    async with Client(await tools(world, guard)) as client:
+        agent = Agent(claude, client, "claude-opus-5-6")
+        with pytest.raises(APIError):
+            async for _ in agent.say("Buy me running shoes"):
+                pass
+    assert agent.messages == []
+
+
+async def test_what_was_done_before_a_stop_is_remembered(world, guard):  # noqa: F811
+    model = Model(
+        ([use("add_to_cart", product_id="shoe-road")], "tool_use"),
+        ([], "refusal"),
+    )
+    _, agent = await run(model, await tools(world, guard))
+    assert [m["role"] for m in agent.messages] == ["user", "assistant", "user", "assistant"]
+    assert "add_to_cart" in agent.messages[-1]["content"][0]["text"]
+
+
+def test_ctrl_c_at_the_prompt_ends_the_chat():
+    """In a real terminal, which is where it used to hang."""
+    pid, terminal = pty.fork()
+    if pid == 0:  # pragma: no cover
+        env = {"PATH": os.environ["PATH"], "HOME": "/nonexistent"}
+        env |= {"SHOP_AGENT_KEY": "s" * 24, "GUARD_AGENT_KEY": "g" * 24}
+        env["AGENT_MANDATE_ID"] = "mnd_" + "0" * 32
+        os.chdir("/")
+        os.execve(sys.executable, [sys.executable, "-m", "agentpay.agent.chat"], env)
+    try:
+        seen, deadline = b"", time.monotonic() + 30
+        while b"you> " not in seen and time.monotonic() < deadline:
+            if select.select([terminal], [], [], 1)[0]:
+                seen += os.read(terminal, 1000)
+        assert b"you> " in seen, seen
+        os.write(terminal, b"\x03")
+        done = 0
+        while not done and time.monotonic() < deadline:
+            done, _ = os.waitpid(pid, os.WNOHANG)
+            if select.select([terminal], [], [], 0.1)[0]:
+                try:
+                    os.read(terminal, 1000)
+                except OSError:  # the other end has closed
+                    pass
+        assert done == pid, "still running after Ctrl+C"
+    finally:
+        with contextlib.suppress(ProcessLookupError, ChildProcessError):
+            if os.waitpid(pid, os.WNOHANG) == (0, 0):
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
