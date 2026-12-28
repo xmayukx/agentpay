@@ -60,6 +60,7 @@ def steady(you: User, seconds: int, workers: int) -> dict:
     ]  # $20,000,000: more than the run can spend
     end = time.monotonic() + seconds
     done: list[tuple[str, str, float]] = []
+    too_late: list[str] = []  # held orders whose budget was spent before the yes arrived
 
     def shopper(number: int):
         chooser = random.Random(number)
@@ -70,7 +71,12 @@ def steady(you: User, seconds: int, workers: int) -> dict:
             done.append(result)
             if result[1] == "approval_needed" and chooser.random() < 0.25:
                 if chooser.random() < 0.75:
-                    you.approve(result[0])
+                    body = you.approval(you.order(result[0]))
+                    reply = you.api.post(f"/approvals/{result[0]}", json=body)
+                    if reply.status_code == 409:
+                        too_late.append(result[0])
+                    else:
+                        you._ok(reply)
                 else:
                     you._ok(you.api.post(f"/approvals/{result[0]}/reject"))
             time.sleep(chooser.uniform(0.5, 2.5))
@@ -86,6 +92,7 @@ def steady(you: User, seconds: int, workers: int) -> dict:
         "checkouts": len(done),
         "per_second": round(len(done) / seconds, 1),
         "states": states,
+        "approvals_too_late": len(too_late),
         "milliseconds": {
             state: percentiles([t for _, s, t in done if s == state]) for state in states
         },

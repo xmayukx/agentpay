@@ -19,6 +19,8 @@ GUARD_AUDIT_KEY=$(openssl rand -base64 32)
 export GUARD_AUDIT_KEY API_KEYS="agentpay:write:$GUARD_CONDUIT_KEY"
 export GUARD_CONDUIT_URL=http://conduit:8000 GUARD_CONDUIT_PROVIDER=mock
 export OTEL_ENDPOINT= LIVE=1
+# Never whatever the shell has: the cleanup removes these projects' data.
+export STACK=agentpay-live CONDUIT_PROJECT=agentpay-live-conduit
 
 agentpay() {
   docker compose -p agentpay-live --env-file /dev/null \

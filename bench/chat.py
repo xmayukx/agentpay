@@ -36,17 +36,24 @@ def main() -> None:
     server = subprocess.Popen(command, env=env, stdout=subprocess.DEVNULL)
     try:
         for _ in range(60):
+            if server.poll() is not None:
+                sys.exit("The chat server stopped. Is port 8300 already in use?")
             try:
-                httpx.get(f"{CHAT}/healthz")
+                httpx.get(f"{CHAT}/healthz").raise_for_status()
                 break
             except httpx.HTTPError:
                 time.sleep(1)
+        else:
+            sys.exit("The chat server did not answer")
         time.sleep(12)  # for Prometheus to see the counters before they move
+        if server.poll() is not None:  # something else answered on its port
+            sys.exit("The chat server stopped. Is port 8300 already in use?")
         you = User()
         mandate = you.limit(per_order=25_000_000, total=100_000_000)
         ticket = you._ok(you.api.post(f"/mandates/{mandate}/chat-ticket"))["ticket"]
         body = {"ticket": ticket, "message": "Buy one Wasp."}
         with httpx.stream("POST", f"{CHAT}/chat", json=body, timeout=120) as reply:
+            reply.raise_for_status()
             for line in reply.iter_lines():
                 if line.startswith("data:"):
                     print(line[:120])
