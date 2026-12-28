@@ -75,7 +75,8 @@ two fix rounds, the loop stops and asks the owner.
 | 5a chat server | merged: agentpay #27, #28; web screens not started |
 | Caliburn catalogue | merged: agentpay #29, #30 |
 | Web store front | merged: agentpay #31, #32 |
-| 5b sign-in and signing | merged: agentpay #33, #34; assistant, approvals and orders screens not started |
+| 5b sign-in and signing | merged: agentpay #33, #34 |
+| 5 assistant panel | merged: agentpay #35, #36; approvals and orders screens not started |
 | 5b to 6 | not started |
 
 ## Follow-ups left from Phase 0
