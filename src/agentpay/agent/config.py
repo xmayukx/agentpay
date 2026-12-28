@@ -35,3 +35,4 @@ class WebSettings(ModelSettings):
     """For the chat server. Each request's ticket says which mandate to use."""
 
     ticket_key: SecretStr = Field(validation_alias="GUARD_TICKET_KEY", min_length=32)
+    messages_per_hour: int = Field(60, validation_alias="AGENT_MESSAGES_PER_HOUR", ge=1)

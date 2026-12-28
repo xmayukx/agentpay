@@ -1,8 +1,12 @@
 import asyncio
 import json
 import time
+from types import SimpleNamespace
 
 import httpx
+import httpx2
+import pytest
+from anthropic import APIConnectionError
 from conftest import AGENT, bearer
 from test_agent_loop import Model, say, use
 from test_guard_accounts import guard, guard_db  # noqa: F401  (fixtures)
@@ -10,6 +14,7 @@ from test_guard_checkout import CHECKOUT_KEY, mandate, world  # noqa: F401  (fix
 from test_guard_pay import FakeConduit
 
 from agentpay import ticket
+from agentpay.agent import web
 from agentpay.agent.config import WebSettings
 from agentpay.agent.web import create_app
 from agentpay.guard.config import Settings
@@ -17,8 +22,10 @@ from agentpay.guard.config import Settings
 KEY = "t" * 40
 
 
-def server(world, model):  # noqa: F811
-    settings = WebSettings(SHOP_AGENT_KEY=AGENT, GUARD_AGENT_KEY=CHECKOUT_KEY, GUARD_TICKET_KEY=KEY)
+def server(world, model, **more):  # noqa: F811
+    settings = WebSettings(
+        SHOP_AGENT_KEY=AGENT, GUARD_AGENT_KEY=CHECKOUT_KEY, GUARD_TICKET_KEY=KEY, **more
+    )
     shop = httpx.AsyncClient(
         transport=httpx.ASGITransport(app=world.shop_app),
         base_url="http://shop",
@@ -128,3 +135,66 @@ async def test_the_guard_gives_tickets_only_for_your_live_mandates(world, guard)
     assert (await guard.post(url)).status_code == 401
     await guard.post(f"/mandates/{m}/revoke", headers=who["headers"])
     assert (await guard.post(url, headers=who["headers"])).status_code == 409
+
+
+class Broken(Model):
+    """A client whose request fails the way the SDK would raise it."""
+
+    def __init__(self, failure):
+        super().__init__(([say("Hello.")], "end_turn"))
+        self.failure = failure
+
+    def claude(self):
+        def stream(**request):
+            raise self.failure
+
+        return SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(stream=stream)))
+
+
+@pytest.mark.parametrize(
+    "failure, says",
+    [
+        (APIConnectionError(request=httpx2.Request("POST", "http://x")), web.NO_ANSWER),
+        (TypeError("Could not resolve authentication method"), web.NO_SIGN_IN),
+    ],
+)
+async def test_when_claude_cannot_be_asked_the_stream_says_why(world, failure, says):  # noqa: F811
+    client = server(world, Broken(failure))
+    token = ticket.make(KEY, "usr_a", "mnd_" + "1" * 32)
+    for _ in range(2):  # and the chat is free again afterwards
+        assert events(await send(client, token)) == [{"type": "error", "message": says}]
+
+
+async def test_a_browser_that_leaves_at_once_does_not_lock_the_chat(world):  # noqa: F811
+    client = server(world, Model(([say("Hello.")], "end_turn")))
+    token = ticket.make(KEY, "usr_a", "mnd_" + "1" * 32)
+    body = json.dumps({"ticket": token, "message": "Hi"}).encode()
+    incoming = [{"type": "http.request", "body": body}, {"type": "http.disconnect"}]
+
+    async def receive():
+        return incoming.pop(0) if incoming else {"type": "http.disconnect"}
+
+    async def send_nothing(message):
+        pass
+
+    scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.3"}}
+    scope |= {"method": "POST", "path": "/chat", "raw_path": b"/chat", "query_string": b""}
+    scope |= {"headers": [(b"content-type", b"application/json")], "root_path": ""}
+    await client._transport.app(scope, receive, send_nothing)
+    await asyncio.sleep(0.5)
+    events(await send(client, token))
+
+
+async def test_messages_are_limited_and_a_long_history_starts_over(world, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(web, "HISTORY", 2)
+    model = Model(([say("Hello.")], "end_turn"))
+    client = server(world, model, AGENT_MESSAGES_PER_HOUR=3)
+    token = ticket.make(KEY, "usr_a", "mnd_" + "1" * 32)
+    events(await send(client, token, "one"))
+    events(await send(client, token, "two"))
+    third = events(await send(client, token, "three"))
+    assert third[0] == {"type": "restarted"}
+    assert model.requests[-1]["messages"] == [{"role": "user", "content": "three"}]
+    assert (await send(client, token)).status_code == 429
+    # A second mandate is the same user.
+    assert (await send(client, ticket.make(KEY, "usr_a", "mnd_" + "2" * 32))).status_code == 429
