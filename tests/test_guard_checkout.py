@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -318,3 +319,16 @@ def test_the_agent_key_may_not_be_the_shops_guard_key():
     with pytest.raises(ValueError, match="must all be different") as error:
         AgentSettings(agent_key=CHECKOUT_KEY, shop_key=CHECKOUT_KEY)
     assert CHECKOUT_KEY not in str(error.value)
+
+
+def test_an_order_too_large_to_charge_is_refused_whatever_was_signed():
+    terms = SimpleNamespace(
+        shops=["demo-shop"], currency="USD", total_cents=10**8, per_order_cents=10**8
+    )
+    order = SimpleNamespace(currency="USD", total_cents=10**8)
+    assert checkout.against_the_signed_limits(terms, order, "demo-shop", 0) == (
+        "refused",
+        [checkout.TOO_LARGE],
+    )
+    order.total_cents -= 1
+    assert checkout.against_the_signed_limits(terms, order, "demo-shop", 0) == ("reserved", [])
