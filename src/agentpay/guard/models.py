@@ -108,6 +108,10 @@ class Checkout(Base):
     currency: Mapped[str] = mapped_column(String(3))
     lines: Mapped[list] = mapped_column(JSON)
     payment_id: Mapped[str | None] = mapped_column(String(64))  # Conduit's
+    # Set before the first create is sent, with the provider it asked for, so every repeat
+    # is the same request.
+    create_sent: Mapped[bool] = mapped_column(default=False, server_default=false())
+    provider: Mapped[str | None] = mapped_column(String(32))
     shop_told: Mapped[bool] = mapped_column(default=False, server_default=false())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

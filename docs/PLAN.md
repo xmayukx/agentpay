@@ -43,7 +43,7 @@ two fix rounds, the loop stops and asks the owner.
 | 2 | An approval is not tied to what was approved. | It signs the cart hash, total, mandate id and an expiry, and works once. The approval screen shows the Guard's copy of the cart, never the agent's text. |
 | 3 | Nothing says who may mark an order paid. | The Shop accepts it only from the Guard, with its own credential. |
 | 4 | Nothing says when reserved budget is freed. | Released on a definite failure. Held while the outcome is unknown. A refund does not restore budget. |
-| 5 | No way to cancel a limit you signed. | Mandates can be revoked; the Guard checks at reservation time. |
+| 5 | No way to cancel a limit you signed. | Mandates can be revoked; the Guard checks at reservation time and again before capturing. |
 | 6 | A hash chain alone does not show a cut-off tail or a full rewrite. | The Guard signs the latest hash, and a copy is kept outside its database. |
 | 7 | A Razorpay payment needs a person at a checkout page. | The agent pays in USD only: Stripe sandbox, then the mock. |
 | 8 | "Only the Guard can create, capture or refund", but Conduit's dashboard has capture and refund buttons. | Keys carry a scope. In AgentPay the dashboard gets a read-only key. |
