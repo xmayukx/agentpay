@@ -66,7 +66,8 @@ two fix rounds, the loop stops and asks the owner.
 | 2b signed limits | merged: agentpay #7, #8 |
 | 2c checks and budget | merged: agentpay #9, #10 |
 | 2d audit log | merged: agentpay #11, #12 |
-| 3 to 6 | not started |
+| 3a create and capture | merged: agentpay #13, #14 |
+| 3b to 6 | not started |
 
 ## Follow-ups left from Phase 0
 
