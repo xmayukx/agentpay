@@ -4,6 +4,7 @@ import httpx
 import pytest
 
 from agentpay.db import make_engine, make_sessionmaker
+from agentpay.guard.config import AgentSettings
 from agentpay.guard.config import DatabaseSettings as GuardDatabaseSettings
 from agentpay.guard.config import Settings as GuardSettings
 from agentpay.shop.config import DatabaseSettings, Settings
@@ -48,3 +49,7 @@ async def client(sessionmaker):
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
+
+
+for _checkout in (AgentSettings,):
+    _checkout.model_config["env_file"] = None
