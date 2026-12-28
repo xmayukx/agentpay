@@ -39,7 +39,7 @@ set +a
 export API_KEYS="agentpay:write:$GUARD_CONDUIT_KEY"
 export WEB_AGENT_URL=http://host.docker.internal:8300
 # Traces from the containers and from the chat server, which runs here.
-export OTEL_ENDPOINT=http://jaeger:4318
+export OTEL_ENDPOINT=http://jaeger:4318 PROMETHEUS_CONFIG=prometheus-demo.yml
 # The demo pays through its own Conduit, whatever your shell or .env says.
 export GUARD_CONDUIT_URL=http://host.docker.internal:8000 GUARD_CONDUIT_PROVIDER=
 export AGENT_SHOP_URL=http://localhost:8100 AGENT_GUARD_URL=http://localhost:8201

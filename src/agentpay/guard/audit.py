@@ -76,7 +76,9 @@ def _message(seq: int, digest: str) -> bytes:
 def publish(settings: AuditSettings, checkpoint: Checkpoint) -> None:
     """Keep a signed copy outside the database. The entry is already committed, so a failure
     here is logged rather than raised."""
-    RECORD.labels(checkpoint.event, checkpoint.state).inc()  # committed, so it happened
+    # Counted once it is committed. Only a decision's state says more than its event does.
+    state = checkpoint.state if checkpoint.event == "checkout.decided" else ""
+    RECORD.labels(checkpoint.event, state).inc()
     signature = _private_key(settings).sign(_message(checkpoint.seq, checkpoint.hash))
     line = json.dumps(
         {

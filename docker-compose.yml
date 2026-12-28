@@ -154,7 +154,7 @@ services:
   chat-relay:
     build: .
     profiles: [chat]
-    networks: [agent, chat]
+    networks: [agent, chat, observe]
     command: python -m agentpay.relay agent 8300
     depends_on:
       agent: {condition: service_healthy}
@@ -183,6 +183,7 @@ services:
     init: true  # so that stopping it is not ignored
     environment:
       <<: *guard-env
+      WORKER_METRICS_ADDR: 0.0.0.0  # for Prometheus, on the Compose networks only
       GUARD_SHOP_KEY: ${SHOP_GUARD_KEY:-}
       GUARD_SHOP_URL: http://shop:8100
       GUARD_CONDUIT_URL: ${GUARD_CONDUIT_URL:-http://host.docker.internal:8000}
@@ -198,11 +199,23 @@ services:
 
   # --- Traces and metrics. Off unless asked for (--profile observe, with OTEL_ENDPOINT).
   # Jaeger and Prometheus sit on several networks to hear from each service. That does not
-  # join the networks: the chat server still cannot reach the user's API through them.
+  # join the networks. Neither is on the chat server's: it may send traces, through a relay
+  # that passes on only that, and may read nothing.
+  otlp-relay:
+    build: .
+    profiles: [observe]
+    networks:
+      agent: {aliases: [jaeger]}  # so the chat server uses the same address as the rest
+      observe: {}
+    command: python -m agentpay.relay collector 4318
+
   jaeger:
     image: jaegertracing/jaeger:2.10.0
     profiles: [observe]
-    networks: [checkout, account, agent, observe]
+    networks:
+      checkout: {}
+      account: {}
+      observe: {aliases: [collector]}
     ports:
       - "127.0.0.1:16686:16686"  # the trace viewer
       - "127.0.0.1:4318:4318"  # where traces arrive (OTLP over HTTP)
@@ -210,9 +223,9 @@ services:
   prometheus:
     image: prom/prometheus:v3.5.0
     profiles: [observe]
-    networks: [checkout, account, agent, observe]
+    networks: [checkout, account, observe]
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
-    volumes: ["./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    volumes: ["./observability/${PROMETHEUS_CONFIG:-prometheus.yml}:/etc/prometheus/prometheus.yml:ro"]
     ports: ["127.0.0.1:9090:9090"]
     extra_hosts: ["host.docker.internal:host-gateway"]
 

@@ -35,6 +35,26 @@ TOOL_CALLS = Counter("agentpay_tool_calls_total", "Tools the model called", ["to
 CHAT_TURNS = Counter("agentpay_chat_turns_total", "Messages the assistant answered", ["outcome"])
 UNFINISHED = Gauge("agentpay_unfinished_checkouts", "Reserved and not yet settled", ["state"])
 
+# A series that first appears already at 1 shows no rise, so the known ones start at 0.
+for event, states in {
+    "checkout.decided": ("reserved", "approval_needed", "refused"),
+    "approval.given": ("",),
+    "approval.rejected": ("",),
+    "payment.captured": ("",),
+    "payment.failed": ("",),
+    "key.enrolled": ("",),
+    "key.revoked": ("",),
+    "mandate.added": ("",),
+    "mandate.revoked": ("",),
+}.items():
+    for state in states:
+        RECORD.labels(event, state)
+for tool in ("search_products", "add_to_cart", "request_checkout"):
+    for outcome in ("ok", "error"):
+        TOOL_CALLS.labels(tool, outcome)
+for outcome in ("end_turn", "failed"):
+    CHAT_TURNS.labels(outcome)
+
 
 class Metrics:
     """Counts and times every HTTP request. Plain ASGI, so streamed replies pass untouched."""
