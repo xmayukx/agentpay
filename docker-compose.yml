@@ -73,9 +73,11 @@ services:
       <<: *guard-env
       GUARD_AUDIT_KEY: ${GUARD_AUDIT_KEY:-}
       GUARD_AUDIT_FILE: /audit/checkpoints.jsonl
+      GUARD_OPA_URL: http://opa:8181
     volumes: ["audit:/audit"]
     depends_on:
       guard-setup: {condition: service_completed_successfully}
+      opa: {condition: service_started}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8200/healthz')"]
       interval: 3s

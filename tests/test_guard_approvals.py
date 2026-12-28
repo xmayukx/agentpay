@@ -2,7 +2,9 @@ import asyncio
 import base64
 import json
 import time
+from datetime import timedelta
 
+import httpx
 import pytest
 from conftest import POSTGRES, bearer
 from sqlalchemy import update
@@ -12,8 +14,9 @@ from test_guard_pay import FakeConduit
 from test_guard_worker import only_row, sweep
 
 from agentpay.guard import approvals, audit
-from agentpay.guard.config import AuditSettings
-from agentpay.guard.models import Checkout
+from agentpay.guard.config import AuditSettings, Settings
+from agentpay.guard.main import create_app
+from agentpay.guard.models import Checkout, utcnow
 
 
 async def waiting_order(world, guard, items=None, **limits):  # noqa: F811
@@ -172,3 +175,68 @@ async def test_approving_two_orders_at_once_cannot_overspend(world, guard):  # n
         *(approve(guard, who, o["cart_id"], approval(who, o)) for o in orders)
     )
     assert sorted(r.status_code for r in replies) == [200, 409]
+
+
+async def approve_under(world, who, cart, body, answer):  # noqa: F811
+    """Approve while the policy engine answers like this."""
+    rules = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda request: answer), base_url="http://opa"
+    )
+    app = create_app(Settings(), sessionmaker=world.guard_db, policy=rules)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://guard") as client:
+        return await approve(client, who, cart, body)
+
+
+@pytest.mark.parametrize(
+    "answer, status",
+    [
+        (httpx.Response(200, json={"result": {"deny": ["Not these shoes any more"]}}), 409),
+        (httpx.Response(500), 503),
+        (httpx.Response(200, json={}), 503),
+    ],
+)
+async def test_approving_asks_the_house_rules_again(world, guard, answer, status):  # noqa: F811
+    who, _, cart, _, order = await waiting_order(world, guard)
+    r = await approve_under(world, who, cart, approval(who, order), answer)
+    assert r.status_code == status, r.text
+    assert (await only_row(world)).state == "approval_needed"
+
+
+async def test_an_approval_that_expired_before_payment_takes_nothing(
+    world,  # noqa: F811
+    guard,  # noqa: F811
+    monkeypatch,
+):
+    who, _, cart, conduit, order = await waiting_order(world, guard)
+    assert (await approve(guard, who, cart, approval(who, order))).status_code == 200
+    later = utcnow() + timedelta(minutes=10)  # past the five minutes that were signed
+    monkeypatch.setattr(approvals, "utcnow", lambda: later)
+    await sweep(world, conduit, later=0)
+    row = await only_row(world)
+    assert (row.state, conduit.captures) == ("failed", 0)
+    assert "expired" in row.reasons[0]
+
+
+@pytest.mark.parametrize(
+    "tamper",
+    [{"total_cents": 99999}, {"approval_signature": "A" * 86 + "=="}, {"approval_payload": "{}"}],
+)
+async def test_an_approved_order_altered_afterwards_is_not_charged(world, guard, tamper):  # noqa: F811
+    who, _, cart, conduit, order = await waiting_order(world, guard)
+    await approve(guard, who, cart, approval(who, order))
+    async with world.guard_db() as s:
+        await s.execute(update(Checkout).values(**tamper))
+        await s.commit()
+    await sweep(world, conduit, later=0)
+    assert ((await only_row(world)).state, conduit.captures) == ("failed", 0)
+
+
+async def test_the_list_says_why_an_order_cannot_be_approved(world, guard):  # noqa: F811
+    who, m, _, _, order = await waiting_order(world, guard)
+    assert order["cannot_approve"] is None
+    await guard.post(f"/mandates/{m}/revoke", headers=who["headers"])
+    [shown] = (await guard.get("/approvals", headers=who["headers"])).json()
+    assert shown["cannot_approve"] == "The mandate has been revoked"
+    assert (await guard.get("/approvals?offset=1", headers=who["headers"])).json() == []
+    assert (await guard.get("/approvals?limit=0", headers=who["headers"])).status_code == 422

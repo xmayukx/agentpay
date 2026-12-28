@@ -213,14 +213,23 @@ class SignedApproval(Body):
 
 
 @router.get("/approvals")
-async def waiting_orders(db: Db, user: Me):
-    return [order_out(row) for row in await approvals.waiting(db, user.id)]
+async def waiting_orders(
+    db: Db,
+    user: Me,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=10**9)] = 0,
+):
+    rows = await approvals.waiting(db, user.id, limit, offset)
+    return [
+        order_out(row) | {"cannot_approve": await approvals.cannot_approve(db, row)} for row in rows
+    ]
 
 
 @router.post("/approvals/{cart_id}")
 async def approve(request: Request, db: Db, user: Me, cart_id: str, body: SignedApproval):
+    state = request.app.state
     row = await approvals.approve(
-        db, user.id, cart_id, body.payload, body.signature, request.app.state.settings
+        db, user.id, cart_id, body.payload, body.signature, state.settings, state.policy
     )
     return order_out(row)
 

@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -9,16 +10,21 @@ from agentpay.guard.api import router
 from agentpay.guard.config import Settings
 
 
-def create_app(settings: Settings | None = None, *, sessionmaker=None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, sessionmaker=None, policy=None) -> FastAPI:
     settings = settings or Settings()
     engine = None
     if sessionmaker is None:
         engine = make_engine(settings.database_url)
         sessionmaker = make_sessionmaker(engine)
+    ours = policy is None
+    if ours:
+        policy = httpx.AsyncClient(base_url=settings.opa_url, timeout=2)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         yield
+        if ours:
+            await policy.aclose()
         if engine is not None:
             await engine.dispose()
 
@@ -27,6 +33,7 @@ def create_app(settings: Settings | None = None, *, sessionmaker=None) -> FastAP
     )
     app.state.settings = settings
     app.state.sessionmaker = sessionmaker
+    app.state.policy = policy
 
     @app.exception_handler(RequestValidationError)
     async def invalid(_: Request, exc: RequestValidationError):
