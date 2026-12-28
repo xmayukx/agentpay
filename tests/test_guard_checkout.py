@@ -31,7 +31,7 @@ class World:
         transport = httpx.ASGITransport(app=shop_app)
         self.shop = httpx.AsyncClient(transport=transport, base_url="http://shop")
 
-    def agent(self, *, shop=None, policy=None, shop_key=GUARD):
+    def agent(self, *, shop=None, policy=None, shop_key=GUARD, conduit=None):
         if policy is None:
             policy = (
                 httpx.AsyncClient(base_url=OPA)
@@ -40,11 +40,14 @@ class World:
                     transport=httpx.MockTransport(no_house_rules), base_url="http://opa"
                 )
             )
+        # Unless a test says otherwise Conduit is down, and a purchase stays reserved.
+        conduit = conduit or httpx.MockTransport(lambda request: httpx.Response(503))
         app = create_app(
             AgentSettings(agent_key=CHECKOUT_KEY, shop_key=shop_key),
             sessionmaker=self.guard_db,
             shop=shop or self.shop,
             policy=policy,
+            conduit=httpx.AsyncClient(transport=conduit, base_url="http://conduit"),
         )
         transport = httpx.ASGITransport(app=app)
         return httpx.AsyncClient(transport=transport, base_url="http://guard")
@@ -309,6 +312,6 @@ async def test_no_revocation_lands_halfway_through_a_reservation(world, guard, m
 
 
 def test_the_agent_key_may_not_be_the_shops_guard_key():
-    with pytest.raises(ValueError, match="must be different") as error:
+    with pytest.raises(ValueError, match="must all be different") as error:
         AgentSettings(agent_key=CHECKOUT_KEY, shop_key=CHECKOUT_KEY)
     assert CHECKOUT_KEY not in str(error.value)

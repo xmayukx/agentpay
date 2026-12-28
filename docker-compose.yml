@@ -100,9 +100,14 @@ services:
       GUARD_SHOP_KEY: ${SHOP_GUARD_KEY:-}
       GUARD_SHOP_URL: http://shop:8100
       GUARD_OPA_URL: http://opa:8181
+      # Conduit runs from its own repository, by default on this computer's port 8000.
+      GUARD_CONDUIT_URL: ${GUARD_CONDUIT_URL:-http://host.docker.internal:8000}
+      GUARD_CONDUIT_KEY: ${GUARD_CONDUIT_KEY:-}
+      GUARD_CONDUIT_PROVIDER: ${GUARD_CONDUIT_PROVIDER:-}
       GUARD_AUDIT_KEY: ${GUARD_AUDIT_KEY:-}
       GUARD_AUDIT_FILE: /audit/checkpoints.jsonl
     volumes: ["audit:/audit"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       guard-setup: {condition: service_completed_successfully}
       shop: {condition: service_healthy}
