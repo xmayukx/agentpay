@@ -63,7 +63,7 @@ make test-live  # the table above; stop the demo first, and keep Conduit next to
 
 ![How telemetry flows](docs/diagrams/telemetry.svg)
 
-Prometheus collects numbers from every AgentPay service and from Conduit, Grafana draws them and Jaeger shows each purchase as one trace. Here are the targets during a test run, all up:
+Prometheus collects numbers from every AgentPay service and from Conduit, Grafana draws them and Jaeger shows a purchase paid at once as one trace. Here are the targets during a test run, all up:
 
 ![Prometheus targets, all up](docs/img/prometheus-targets.png)
 
@@ -92,24 +92,24 @@ AgentPay's own, from each service's `GET /metrics`. Labels are a few fixed words
 | `agentpay_http_request_duration_seconds` | histogram | service, method, route | How long requests take |
 | `agentpay_tool_calls_total` | counter | tool, outcome | What the model did, and whether it worked |
 | `agentpay_chat_turns_total` | counter | outcome | Messages the assistant answered |
-| `agentpay_unfinished_checkouts` | gauge | state | Money set aside and not yet settled. It should fall back to 0 |
+| `agentpay_unfinished_checkouts` | gauge | state | Checkouts still to finish: reserved, or paid and not yet marked in the Shop. It should fall back to 0 |
 
-Conduit's, which the dashboard also reads:
+Conduit's. The dashboard draws the ones marked; the rest are there to query in Prometheus:
 
-| Metric | Type | Labels | What it tells you |
-| --- | --- | --- | --- |
-| `conduit_http_requests_total` | counter | method, route, status | Traffic and errors |
-| `conduit_http_request_duration_seconds` | histogram | method, route | How long requests take |
-| `conduit_payment_status_changes_total` | counter | status | Payments authorized, captured, failed |
-| `conduit_provider_calls_total` | counter | provider, outcome | Approved, declined or unavailable |
-| `conduit_provider_call_duration_seconds` | histogram | provider | How long the provider takes |
-| `conduit_failovers_total` | counter | from_provider, to_provider | Payments saved by a second provider |
-| `conduit_breaker_trips_total` | counter | provider | Times a failing provider was cut off |
-| `conduit_breaker_state` | gauge | provider | 0 closed, 1 half-open, 2 open |
-| `conduit_webhook_events_total` | counter | provider, outcome | What providers reported back |
-| `conduit_outbox_pending` | gauge | | Messages waiting to be sent |
-| `conduit_dead_letter_events` | gauge | | Webhook events that gave up |
-| `conduit_reconciliation_open_findings` | gauge | | Differences from the provider's books to review |
+| Metric | Type | Labels | What it tells you | On the dashboard |
+| --- | --- | --- | --- | --- |
+| `conduit_http_requests_total` | counter | method, route, status | Traffic and errors | |
+| `conduit_http_request_duration_seconds` | histogram | method, route | How long requests take | Yes |
+| `conduit_payment_status_changes_total` | counter | status | Payments authorized, captured, failed | Yes |
+| `conduit_provider_calls_total` | counter | provider, outcome | Approved, declined or unavailable | Yes |
+| `conduit_provider_call_duration_seconds` | histogram | provider | How long the provider takes | |
+| `conduit_failovers_total` | counter | from_provider, to_provider | Payments saved by a second provider | |
+| `conduit_breaker_trips_total` | counter | provider | Times a failing provider was cut off | |
+| `conduit_breaker_state` | gauge | provider | 0 closed, 1 half-open, 2 open | |
+| `conduit_webhook_events_total` | counter | provider, outcome | What providers reported back | |
+| `conduit_outbox_pending` | gauge | | Messages waiting to be sent | Yes |
+| `conduit_dead_letter_events` | gauge | | Webhook events that gave up | Yes |
+| `conduit_reconciliation_open_findings` | gauge | | Differences from the provider's books to review | Yes |
 
 ### What the dashboard shows
 
@@ -166,7 +166,7 @@ The assistant needs the chat server. With an API key: `docker compose --profile 
 
 ```sh
 WEB_AGENT_URL=http://host.docker.internal:8300 docker compose up --build -d
-uv run --env-file .env uvicorn --factory agentpay.agent.web:create_app --port 8300
+uv run uvicorn --factory agentpay.agent.web:create_app --port 8300   # reads only its own keys from .env
 ```
 
 Those two commands rely on Docker Desktop; on Linux a container cannot reach a server that listens on `127.0.0.1`.

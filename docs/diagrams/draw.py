@@ -53,7 +53,8 @@ class Drawing:
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.width} {self.height}" '
             f'width="{self.width}" height="{self.height}" font-family="{FONT}" role="img" '
             f'aria-label="{escape(self.about)}"><defs>{heads}</defs>'
-            f'<rect width="100%" height="100%" fill="{NIGHT}"/>{"".join(self.parts)}</svg>\n'
+            f'<rect width="100%" height="100%" fill="{NIGHT}"/>{"".join(self.parts)}</svg>\n',
+            encoding="utf-8",
         )
 
 
@@ -135,27 +136,28 @@ def architecture():
     d.box(920, 30, 160, "OPA", "house rules that", "can only refuse")
     d.box(920, 470, 160, "Checkpoints", "signed audit hashes,", "outside the database")
     d.arrow((220, 66), (330, 66))
-    d.text(230, 56, "HTTPS pages")
+    d.text(230, 56, "pages")
     d.arrow((520, 66), (660, 66))
     d.text(534, 56, "a short list of calls")
     d.arrow((330, 100), (260, 100), (260, 270), (220, 270))
     d.text(268, 190, "chat")
-    d.arrow((425, 116), (425, 250))
+    d.arrow((425, 106), (425, 250))
     d.text(433, 190, "catalogue")
     d.arrow((220, 310), (330, 310))
     d.text(228, 300, "find, fill cart")
-    d.arrow((125, 344), (125, 420), (600, 420), (600, 230), (660, 230))
+    d.arrow((125, 326), (125, 420), (600, 420), (600, 230), (660, 230))
     d.text(140, 440, "asks to check out: a cart and a limit, never a price", 12, BONE)
     d.arrow((660, 260), (560, 260), (560, 290), (520, 290))
-    d.text(532, 252, "lock price")
+    d.text(532, 234, "lock price,")
+    d.text(532, 250, "mark paid")
     d.arrow((860, 230), (890, 230), (890, 296), (920, 296), color=PAID)
     d.arrow((860, 390), (890, 390), (890, 326), (920, 326), color=PAID)
     d.text(900, 254, "pays", 12, PAID)
     d.arrow((425, 326), (425, 470))
-    d.arrow((760, 446), (760, 470))
+    d.arrow((760, 452), (760, 470))
     d.arrow((860, 200), (880, 200), (880, 96), (920, 96))
     d.arrow((860, 66), (920, 66))
-    d.arrow((860, 410), (890, 410), (890, 506), (920, 506))
+    d.arrow((875, 430), (898, 430), (898, 506), (920, 506))
     d.text(
         30,
         576,
@@ -288,7 +290,7 @@ def boundaries():
         "audit key: sign the log",
         stroke=HAZARD,
     )
-    d.box(615, 220, 230, "Guard database", "only the Guard's services", "can reach it")
+    d.box(615, 220, 230, "Guard database", "for the Guard only;", "not published in the demo")
     d.box(915, 70, 150, "Conduit", "accepts only", "the Guard's key", stroke=PAID)
     d.arrow((535, 130), (615, 130), color=WAIT)
     d.text(575, 120, "ask", 12, WAIT, "middle")
@@ -302,7 +304,12 @@ def boundaries():
         "On Linux, separate Docker networks also fence the chat server off. Docker "
         "Desktop lets any container reach published ports,",
     )
-    d.text(20, 482, "so there the protection is the missing keys and passwords.")
+    d.text(
+        20,
+        482,
+        "so there the protection is the missing keys and passwords, "
+        "and the demo publishes no database.",
+    )
     d.save("boundaries")
 
 
@@ -322,7 +329,7 @@ def recovery():
             ("Guard", "Conduit", "create payment, key K"),
             ("Conduit does not answer. Did money move? Unknown, so the reservation stays.", NO),
             ("Guard", "Agent", "reserved", WAIT),
-            ("Worker", "Worker", "retry with growing delays, 5 minutes at most"),
+            ("Worker", "Worker", "retry with growing delays, at most 5 minutes apart"),
             ("Conduit is back.", PAID),
             ("Worker", "Conduit", "create payment, the same key K", PAID),
             ("Conduit", "Worker", "the same payment, never a second one", PAID),
@@ -355,7 +362,7 @@ def telemetry():
     d.text(810, 310, "trace search", anchor="middle")
     d.text(440, 185, "Grey: numbers, pulled by Prometheus.")
     d.text(440, 207, "Yellow: traces, sent by each service.", 13, HAZARD)
-    d.text(440, 229, "One purchase is one trace, chat to Conduit.")
+    d.text(440, 229, "Paid at once: one trace, chat to Conduit.")
     d.save("telemetry")
 
 
