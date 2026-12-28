@@ -1,22 +1,12 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { call, Refusal } from "@/lib/client";
+import { all, call, Refusal } from "@/lib/client";
 import { sign, signingKey } from "@/lib/keys";
 import { cents, dollars, mandateId, mandateMessage, SHOP_ID, Terms } from "@/lib/terms";
 
 type Limit = { id: string; status: string; payload: string };
 type Key = { id: string; created_at: string; revoked: boolean };
-
-/** Every limit, not only the newest page: an old one may still be spendable. */
-async function allLimits(): Promise<Limit[]> {
-  const found: Limit[] = [];
-  for (;;) {
-    const page = await call<Limit[]>(`/api/guard/mandates?limit=100&offset=${found.length}`);
-    found.push(...page);
-    if (page.length < 100) return found;
-  }
-}
 
 export default function SpendingLimit() {
   const [userId, setUserId] = useState<string | null>(null);
@@ -34,7 +24,8 @@ export default function SpendingLimit() {
   const load = useCallback(async () => {
     try {
       const me = await call<{ id: string }>("/api/guard/me");
-      setLimits(await allLimits());
+      // Every limit, not only the newest page: an old one may still be spendable.
+      setLimits(await all<Limit>("/api/guard/mandates", (limit) => limit.id));
       setKeys((await call<Key[]>("/api/guard/keys")).filter((k) => !k.revoked));
       setUserId(me.id);
     } catch (error) {

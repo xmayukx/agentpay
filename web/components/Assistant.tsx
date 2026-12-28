@@ -191,6 +191,14 @@ export default function Assistant() {
                 <p key={reason} className="mut">{reason}</p>
               ))}
               {line.receipt.order && <p className="mut small-print">Order {line.receipt.order}</p>}
+              <p>
+                <Link
+                  href={line.receipt.label === "Needs your approval" ? "/approvals" : "/orders"}
+                  onClick={() => setOpen(false)}
+                >
+                  <u>{line.receipt.label === "Needs your approval" ? "Review it" : "See your orders"}</u>
+                </Link>
+              </p>
             </div>
           ) : (
             <div key={i} className={line.kind}>{line.text}</div>

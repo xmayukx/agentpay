@@ -34,6 +34,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <nav>
               <Link href="/#catalogue">Catalogue</Link>
               <Link href="/limit">Spending limit</Link>
+              <Link href="/approvals">Approvals</Link>
+              <Link href="/orders">Orders</Link>
               <Link href="/about">About this demo</Link>
             </nav>
             <Account />

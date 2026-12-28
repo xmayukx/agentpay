@@ -15,7 +15,7 @@ export async function POST(request: Request, { params }: Context) {
   const path = (await params).path.join("/");
   if (!allowed("POST", path)) return refuse(404, "No such call");
   let body: string | undefined;
-  if (!path.endsWith("/revoke")) {
+  if (!path.endsWith("/revoke") && !path.endsWith("/reject")) {
     const text = await jsonText(request);
     if (text === null) return refuse(400, "Send JSON");
     body = text;

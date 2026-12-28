@@ -94,7 +94,7 @@ jobs:
           test "$(post -H "origin: $web" -c jar -d "$who" $web/api/session)" = 201
           grep -q '#HttpOnly_' jar
           curl --fail --silent -b jar $web/api/guard/me | grep ci@example.com
-          test "$(curl --silent -o /dev/null -w '%{http_code}' -b jar $web/api/guard/audit)" = 404
+          test "$(curl --silent -o /dev/null -w '%{http_code}' -b jar $web/api/guard/sessions)" = 404
       - name: The web app reaches the chat server, through the relay
         run: |
           docker compose --profile chat up --wait -d agent chat-relay

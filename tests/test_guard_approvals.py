@@ -10,6 +10,7 @@ from conftest import POSTGRES, bearer
 from sqlalchemy import update
 from test_guard_accounts import enrol, guard, guard_db, new_key  # noqa: F401  (fixtures)
 from test_guard_checkout import CHECKOUT_KEY, ask, mandate, world  # noqa: F401  (fixtures)
+from test_guard_mandates import signer
 from test_guard_pay import FakeConduit
 from test_guard_worker import only_row, sweep
 
@@ -240,3 +241,17 @@ async def test_the_list_says_why_an_order_cannot_be_approved(world, guard):  # n
     assert shown["cannot_approve"] == "The mandate has been revoked"
     assert (await guard.get("/approvals?offset=1", headers=who["headers"])).json() == []
     assert (await guard.get("/approvals?limit=0", headers=who["headers"])).status_code == 422
+
+
+async def test_you_can_list_your_orders_and_nobody_elses(world, guard):  # noqa: F811
+    who, _, cart, conduit, _ = await waiting_order(world, guard)
+    [order] = (await guard.get("/orders", headers=who["headers"])).json()
+    assert (order["cart_id"], order["state"]) == (cart, "approval_needed")
+    assert order["order_id"] and order["updated_at"]
+    await approve(guard, who, cart, approval(who, order))
+    await sweep(world, conduit, later=0)
+    [order] = (await guard.get("/orders", headers=who["headers"])).json()
+    assert order["state"] == "paid"
+    stranger = await signer(guard, "someone.else@example.com")
+    assert (await guard.get("/orders", headers=stranger["headers"])).json() == []
+    assert (await guard.get("/orders")).status_code == 401
