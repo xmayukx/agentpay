@@ -1,0 +1,61 @@
+# AgentPay build plan
+
+An AI agent shops for you. It can only *ask* to check out. The Guard, which is ordinary
+code, checks the request against a spending limit you signed, and it alone can call
+[Conduit](https://github.com/xmayukx/conduit) to pay. Test mode only.
+
+The source design is the "AgentPay system design" page. This plan follows it and adds the
+pieces it leaves open.
+
+## The loop
+
+Every unit of work goes through the same steps:
+
+1. Branch from `main`, build one thing with its tests.
+2. Open PR **A**.
+3. Review PR A by reading the diff with fresh eyes: money safety first, then correctness,
+   then tests. Write the findings on the PR.
+4. If there are findings, open PR **B** (fixes, based on A's branch). Review it, and merge it
+   into A.
+5. When the checks are green on A, merge A into `main`.
+6. Update the status table below and start the next unit.
+
+A unit does not merge with a failing check or an open finding. If the same finding survives
+two fix rounds, the loop stops and asks the owner.
+
+## Phases
+
+| Phase | Units (one loop each) | Done when |
+| --- | --- | --- |
+| 0. Conduit is safe to depend on | a) a capture timeout never marks a payment failed; b) an API key per caller, with idempotency keys kept separate per caller; c) provider calls run outside the database transaction | Conduit's tests pass on Postgres, and a silent provider no longer holds database connections |
+| 1. Skeleton and shop | a) repo layout, CI, Docker Compose; b) Shop API: products, carts, price lock at checkout, orders | A cart can be built and locked over HTTP |
+| 2. Guard decides | a) accounts and signing-key enrolment; b) mandate format and Ed25519 verification; c) checks, OPA policy, budget reservation under a row lock; d) hash-chained audit log | 50 parallel checkouts never overspend a budget; every refusal states its reason |
+| 3. Guard pays | a) create and capture through Conduit with fixed idempotency keys; b) recovery worker for stuck reservations; c) approvals for orders over the limit | Killing the Guard at any step ends in one charge or none, never two |
+| 4. The agent | a) MCP server: search, add to cart, request checkout; b) agent tool-call loop with live steps | A prompt-injected product page cannot make a payment |
+| 5. Web app | a) chat and live steps; b) browser-side signing; c) approval screen and decision timeline | The $64 shoes purchase works end to end in a browser |
+| 6. Prove it | a) traces and metrics; b) attack and fault tests; c) README and demo | Every row of the design's failure table has a passing test |
+
+## Gaps in the design, and the default this plan takes
+
+| # | Gap | Default |
+| --- | --- | --- |
+| 1 | A signature proves the holder of a key signed, not that the key is yours. A fooled agent could enrol its own key and sign its own limit. | Keys are enrolled only through a signed-in user session. The agent's network cannot reach enrolment or approval endpoints. |
+| 2 | An approval is not tied to what was approved. | It signs the cart hash, total, mandate id and an expiry, and works once. The approval screen shows the Guard's copy of the cart, never the agent's text. |
+| 3 | Nothing says who may mark an order paid. | The Shop accepts it only from the Guard, with its own credential. |
+| 4 | Nothing says when reserved budget is freed. | Released on a definite failure. Held while the outcome is unknown. A refund does not restore budget. |
+| 5 | No way to cancel a limit you signed. | Mandates can be revoked; the Guard checks at reservation time. |
+| 6 | A hash chain alone does not show a cut-off tail or a full rewrite. | The Guard signs the latest hash, and a copy is kept outside its database. |
+| 7 | A Razorpay payment needs a person at a checkout page. | The agent pays in USD only: Stripe sandbox, then the mock. |
+| 8 | "Only the Guard can create, capture or refund", but Conduit's dashboard has capture and refund buttons. | Keys carry a scope. In AgentPay the dashboard gets a read-only key. |
+
+## Needed from the owner
+
+- Phase 4: an LLM API key for the agent service.
+- Phase 3: the Stripe test key already in Conduit's `.env` is enough.
+
+## Status
+
+| Unit | State |
+| --- | --- |
+| 0a capture timeout | in progress |
+| everything else | not started |
