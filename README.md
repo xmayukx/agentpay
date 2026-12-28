@@ -7,7 +7,7 @@ See [docs/PLAN.md](docs/PLAN.md).
 ## Run it
 
 ```bash
-cp .env.example .env        # then fill in the four keys, all different
+cp .env.example .env        # then fill in the five keys, all different
 docker compose up --build   # shop :8100, Guard for you :8200, checkout for the agent :8201
 uv sync && make test lint
 ```
@@ -55,7 +55,9 @@ Outside Compose this app reads the Shop's guard key from `GUARD_SHOP_KEY`. `POST
 
 | `state` | Meaning |
 | --- | --- |
-| `reserved` | within your limits; the money is set aside (paying it is Phase 3) |
+| `paid` | within your limits, and the money has been taken |
+| `reserved` | within your limits and set aside; the payment's outcome is not known yet. Ask again |
+| `failed` | the payment did not go through; the money is free again and the cart is finished |
 | `approval_needed` | over the limit for one order, but within the budget |
 | `refused` | with the reasons |
 
@@ -70,3 +72,9 @@ docker compose exec guard python -m agentpay.guard.audit_verify
 ```
 
 It reports altered, missing, added and rewritten entries. A refusal the agent repeats is recorded once a minute at most. It cannot see entries removed after the last checkpoint was written, and it trusts that whoever can edit the database cannot also edit the checkpoint file.
+
+## Payments
+
+The Guard pays through [Conduit](https://github.com/xmayukx/conduit), in test mode. Start Conduit from its own repository with a key for each caller, for example `API_KEYS=agentpay:write:<GUARD_CONDUIT_KEY>,dashboard:read:<another key>` and `DASHBOARD_API_KEY=<the read key>`, so its dashboard can look but not move money.
+
+A cart gets at most one payment, however often or whenever it is retried. Budget is freed only when Conduit says the payment failed or was canceled.

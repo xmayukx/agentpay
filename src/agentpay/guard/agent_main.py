@@ -12,7 +12,8 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from agentpay.db import make_engine, make_sessionmaker
-from agentpay.guard import checkout
+from agentpay.guard import checkout, pay
+from agentpay.guard.conduit import Conduit
 from agentpay.guard.config import AgentSettings
 
 router = APIRouter()
@@ -38,7 +39,7 @@ class CheckoutRequest(BaseModel):
 async def request_checkout(request: Request, body: CheckoutRequest):
     state = request.app.state
     async with state.sessionmaker() as session:
-        return await checkout.checkout(
+        decision = await checkout.checkout(
             session,
             mandate_id=body.mandate_id,
             cart_id=body.cart_id,
@@ -48,10 +49,24 @@ async def request_checkout(request: Request, body: CheckoutRequest):
             policy_client=state.policy,
             audit_settings=state.settings,
         )
+        if decision.state not in (checkout.RESERVED, checkout.PAID):
+            return decision
+        return await pay.pay(
+            session,
+            body.cart_id,
+            conduit=state.conduit,
+            shop_client=state.shop,
+            settings=state.settings,
+        )
 
 
 def create_app(
-    settings: AgentSettings | None = None, *, sessionmaker=None, shop=None, policy=None
+    settings: AgentSettings | None = None,
+    *,
+    sessionmaker=None,
+    shop=None,
+    policy=None,
+    conduit=None,
 ) -> FastAPI:
     settings = settings or AgentSettings()
     engine = None
@@ -65,6 +80,10 @@ def create_app(
     if policy is None:
         policy = httpx.AsyncClient(base_url=settings.opa_url, timeout=2)
         ours.append(policy)
+    if conduit is None:
+        # A create can try more than one provider, so give it longer.
+        conduit = httpx.AsyncClient(base_url=settings.conduit_url, timeout=30)
+        ours.append(conduit)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -83,6 +102,7 @@ def create_app(
     )
     app.state.settings, app.state.sessionmaker = settings, sessionmaker
     app.state.shop, app.state.policy = shop, policy
+    app.state.conduit = Conduit(conduit, settings.conduit_key.get_secret_value())
 
     @app.get("/healthz")
     async def healthz():

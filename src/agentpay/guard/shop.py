@@ -68,3 +68,16 @@ async def lock_cart(client: httpx.AsyncClient, key: str, cart_id: str) -> Order:
     if order.cart_id != cart_id:
         raise ShopUnavailable("The shop answered about another cart")
     return order
+
+
+async def mark_paid(client: httpx.AsyncClient, key: str, order_id: str, payment: dict) -> bool:
+    """True once the Shop has it. The Shop accepts the same payment again."""
+    try:
+        reply = await client.post(
+            f"/orders/{order_id}/paid",
+            json=payment,
+            headers={"Authorization": f"Bearer {key}"},
+        )
+    except httpx.HTTPError:
+        return False
+    return reply.status_code == 200

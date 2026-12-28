@@ -47,10 +47,14 @@ class AgentSettings(AuditSettings):
     shop_id: str = "demo-shop"  # the name mandates use for it
     shop_url: str = "http://localhost:8100"
     opa_url: str = "http://localhost:8181"
+    conduit_url: str = "http://localhost:8000"
+    conduit_key: SecretStr = Field(min_length=16)  # a Conduit key with write scope
+    conduit_provider: str | None = None  # None or empty lets Conduit choose
 
     @model_validator(mode="after")
     def keys_differ(self):
         # Otherwise the agent's key would have the Guard's powers in the Shop.
-        if self.agent_key.get_secret_value() == self.shop_key.get_secret_value():
-            raise ValueError("the agent key and the Shop's guard key must be different")
+        others = (self.shop_key.get_secret_value(), self.conduit_key.get_secret_value())
+        if self.agent_key.get_secret_value() in others:
+            raise ValueError("the agent key must be different from the Shop's and Conduit's")
         return self

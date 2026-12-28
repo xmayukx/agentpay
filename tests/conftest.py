@@ -62,3 +62,6 @@ def audit_file(tmp_path, monkeypatch):
     path = tmp_path / "checkpoints.jsonl"
     monkeypatch.setenv("GUARD_AUDIT_FILE", str(path))
     return path
+
+
+os.environ["GUARD_CONDUIT_KEY"] = "conduit-key-for-tests"

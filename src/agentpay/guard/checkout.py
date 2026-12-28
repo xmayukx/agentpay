@@ -19,6 +19,7 @@ from agentpay.guard.config import AuditSettings
 from agentpay.guard.models import Checkout, Mandate, Throttle, as_utc, utcnow
 
 RESERVED, APPROVAL_NEEDED, REFUSED, PAID = "reserved", "approval_needed", "refused", "paid"
+FAILED = "failed"  # the payment did not go through; the cart is finished
 HOLDS_BUDGET = (RESERVED, PAID)
 
 
@@ -73,13 +74,13 @@ async def held(session: AsyncSession, mandate_id: str) -> int:
 
 
 def _settled(row: Checkout | None, mandate_id: str) -> Decision | None:
-    """The stored answer for a cart that holds budget. A cart that holds budget, or waits for
+    """The stored answer for a cart that has gone to payment. Such a cart, or one waiting for
     approval, stays with its mandate."""
     if row is None or row.state == REFUSED:
         return None
     if row.mandate_id != mandate_id:
         raise HTTPException(409, "This cart was already checked out under another mandate")
-    if row.state not in HOLDS_BUDGET:
+    if row.state == APPROVAL_NEEDED:
         return None
     return Decision(row.state, row.reasons, row.total_cents, row.currency, row.order_id)
 
