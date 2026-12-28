@@ -47,6 +47,7 @@ two fix rounds, the loop stops and asks the owner.
 | 6 | A hash chain alone does not show a cut-off tail or a full rewrite. | The Guard signs the latest hash, and a copy is kept outside its database. |
 | 7 | A Razorpay payment needs a person at a checkout page. | The agent pays in USD only: Stripe sandbox, then the mock. |
 | 8 | "Only the Guard can create, capture or refund", but Conduit's dashboard has capture and refund buttons. | Keys carry a scope. In AgentPay the dashboard gets a read-only key. |
+| 9 | A prompt-injected page cannot exceed the signed limits, but it can steer the agent into buying something you did not ask for that fits inside them. | Accepted for now: the limits cap the loss, and the web app will show every step. Asking you before every purchase would close it. |
 
 ## Needed from the owner
 

@@ -95,3 +95,16 @@ AGENT_MANDATE_ID=mnd_... uv run python -m agentpay.agent.mcp_server
 ```
 
 It reads `SHOP_AGENT_KEY` and `GUARD_AGENT_KEY` from `.env`. The mandate is set by you, never by the model.
+
+## Chat with the agent
+
+With the services running, and `AGENT_MANDATE_ID` set to a mandate you signed:
+
+```sh
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+AGENT_MANDATE_ID=mnd_... uv run python -m agentpay.agent.chat
+```
+
+Each tool call is shown as it happens. The model is `claude-opus-5-6` unless `AGENT_MODEL` says otherwise, with server-side fallbacks on. It needs 30-day data retention on your Claude organisation, and each message costs money.
+
+A product page that carries instructions cannot get past your signed limit or approve an order. It can still talk the agent into buying something you did not ask for *within* the limit.
