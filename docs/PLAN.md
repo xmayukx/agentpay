@@ -57,5 +57,15 @@ two fix rounds, the loop stops and asks the owner.
 
 | Unit | State |
 | --- | --- |
-| 0a capture timeout | in progress |
-| everything else | not started |
+| 0a capture timeout | merged: conduit #1, #2 |
+| 0b API key per caller | merged: conduit #3, #4 |
+| 0c provider calls outside the transaction | merged for create, capture and cancel: conduit #5, #6 |
+| 1 to 6 | not started |
+
+## Follow-ups left from Phase 0
+
+- Conduit: record each refund as its own row, then move the refund call outside the transaction.
+  A provider's refunded total alone cannot say which refund it includes.
+- Conduit: settle a crashed authorization that is never retried (it stays `created`).
+- Conduit: a Razorpay refund has no idempotency key, so a repeat after a lost reply can refund twice.
+- Conduit: the fault benchmarks have not been re-run since 0c.
