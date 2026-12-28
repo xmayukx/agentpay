@@ -51,6 +51,7 @@ jobs:
       SHOP_AGENT_KEY: ci-agent-key-not-a-secret
       SHOP_GUARD_KEY: ci-guard-key-not-a-secret
       GUARD_AGENT_KEY: ci-checkout-key-not-a-secret
+      GUARD_AUDIT_KEY: Y2ktYXVkaXQta2V5LW5vdC1hLXNlY3JldC0wMDAwMDA=
     steps:
       - uses: actions/checkout@v4
       - run: docker compose up --build --wait

@@ -1,3 +1,4 @@
+import base64
 import os
 
 import httpx
@@ -53,3 +54,11 @@ async def client(sessionmaker):
 
 for _checkout in (AgentSettings,):
     _checkout.model_config["env_file"] = None
+os.environ["GUARD_AUDIT_KEY"] = base64.b64encode(b"audit-key-for-tests-0123456789ab").decode()
+
+
+@pytest.fixture(autouse=True)
+def audit_file(tmp_path, monkeypatch):
+    path = tmp_path / "checkpoints.jsonl"
+    monkeypatch.setenv("GUARD_AUDIT_FILE", str(path))
+    return path

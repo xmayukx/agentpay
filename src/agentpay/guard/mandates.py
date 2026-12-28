@@ -15,7 +15,8 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agentpay.guard import crypto
+from agentpay.guard import audit, crypto
+from agentpay.guard.config import AuditSettings
 from agentpay.guard.models import Mandate, SigningKey, User, utcnow
 
 MAX_LIFETIME = timedelta(days=90)
@@ -123,7 +124,7 @@ async def verified_terms(
 
 
 async def create(
-    session: AsyncSession, user_id: str, payload: str, signature: str
+    session: AsyncSession, user_id: str, payload: str, signature: str, settings: AuditSettings
 ) -> tuple[Mandate, bool]:
     """(mandate, whether it is new). Sending the same one again changes nothing."""
 
@@ -166,12 +167,16 @@ async def create(
     )
     session.add(mandate)
     try:
+        point = await audit.append(
+            session, user_id, "mandate.added", {"mandate_id": terms.id, "payload": payload}
+        )
         await session.commit()
     except IntegrityError:  # the same one arrived twice at once
         await session.rollback()
         if found := await existing(terms.id):
             return found, False
         raise
+    audit.publish(settings, point)
     return mandate, True
 
 
@@ -206,8 +211,14 @@ async def get(session: AsyncSession, user_id: str, mandate_id: str, *, lock=Fals
     return mandate
 
 
-async def revoke(session: AsyncSession, user_id: str, mandate_id: str) -> Mandate:
+async def revoke(
+    session: AsyncSession, user_id: str, mandate_id: str, settings: AuditSettings
+) -> Mandate:
     mandate = await get(session, user_id, mandate_id, lock=True)
-    mandate.revoked_at = mandate.revoked_at or utcnow()
-    await session.commit()
+    if mandate.revoked_at is None:
+        mandate.revoked_at = utcnow()
+        data = {"mandate_id": mandate_id}
+        point = await audit.append(session, user_id, "mandate.revoked", data)
+        await session.commit()
+        audit.publish(settings, point)
     return mandate

@@ -7,7 +7,7 @@ See [docs/PLAN.md](docs/PLAN.md).
 ## Run it
 
 ```bash
-cp .env.example .env        # then fill in the three keys, all different
+cp .env.example .env        # then fill in the four keys, all different
 docker compose up --build   # shop :8100, Guard for you :8200, checkout for the agent :8201
 uv sync && make test lint
 ```
@@ -60,3 +60,13 @@ Outside Compose this app reads the Shop's guard key from `GUARD_SHOP_KEY`. `POST
 | `refused` | with the reasons |
 
 Your signed limits are enforced in code under a lock on the mandate. `policy/checkout.rego` holds extra house rules that can only refuse; if the policy engine cannot be reached, nothing is approved.
+
+## Audit log
+
+Every enrolled or revoked key, added or revoked limit and checkout decision is an entry holding the hash of the one before it. `GET /audit` shows you your own. After each entry the Guard signs the latest hash with `GUARD_AUDIT_KEY` and appends it to `GUARD_AUDIT_FILE`, outside the database.
+
+```bash
+docker compose exec guard python -m agentpay.guard.audit_verify
+```
+
+It reports altered, missing, added and rewritten entries. A refusal the agent repeats is recorded once a minute at most. It cannot see entries removed after the last checkpoint was written, and it trusts that whoever can edit the database cannot also edit the checkpoint file.

@@ -69,7 +69,11 @@ services:
     networks: [guard]
     command: uvicorn --factory agentpay.guard.main:create_app --host 0.0.0.0 --port 8200
     ports: ["127.0.0.1:8200:8200"]
-    environment: *guard-env
+    environment:
+      <<: *guard-env
+      GUARD_AUDIT_KEY: ${GUARD_AUDIT_KEY:-}
+      GUARD_AUDIT_FILE: /audit/checkpoints.jsonl
+    volumes: ["audit:/audit"]
     depends_on:
       guard-setup: {condition: service_completed_successfully}
     healthcheck:
@@ -96,6 +100,9 @@ services:
       GUARD_SHOP_KEY: ${SHOP_GUARD_KEY:-}
       GUARD_SHOP_URL: http://shop:8100
       GUARD_OPA_URL: http://opa:8181
+      GUARD_AUDIT_KEY: ${GUARD_AUDIT_KEY:-}
+      GUARD_AUDIT_FILE: /audit/checkpoints.jsonl
+    volumes: ["audit:/audit"]
     depends_on:
       guard-setup: {condition: service_completed_successfully}
       shop: {condition: service_healthy}
@@ -109,6 +116,7 @@ services:
 volumes:
   pgdata:
   guard-pgdata:
+  audit:  # signed checkpoints, kept apart from the database
 
 # The shop cannot reach the Guard's database: they share no network.
 networks:
