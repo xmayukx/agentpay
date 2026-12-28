@@ -60,6 +60,21 @@ jobs:
         run: >-
           ! docker compose exec -T shop python -c
           "import socket; socket.create_connection(('guard-db', 5432), 3)"
+      - name: The chat server cannot reach the user's API or either database
+        run: |
+          docker compose --profile chat build agent
+          docker compose --profile chat run --rm --no-deps -T agent python - <<'PY'
+          import socket, sys
+          open_to = []
+          for host, port in [("guard", 8200), ("guard-db", 5432), ("db", 5432), ("opa", 8181)]:
+              try:
+                  socket.create_connection((host, port), 3).close()
+                  open_to.append(host)
+              except OSError:
+                  pass
+          socket.create_connection(("guard-agent", 8201), 3).close()  # and the check works
+          sys.exit(f"reachable: {open_to}" if open_to else 0)
+          PY
       - run: >-
           curl --fail --silent -H "Authorization: Bearer $SHOP_AGENT_KEY"
           http://localhost:8100/products | grep shoe-road

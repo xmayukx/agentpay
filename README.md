@@ -108,3 +108,14 @@ AGENT_MANDATE_ID=mnd_... uv run python -m agentpay.agent.chat
 Each tool call is shown as it happens. The model is `claude-haiku-5-5` unless `AGENT_MODEL` names another: `claude-sonnet-5-6` or `claude-opus-5-6` also work, while older models such as `claude-haiku-4-5` reject the request. Opus 5 and later and Sonnet 5.5 and later are sent with server-side fallbacks; Haiku has none, so a request it declines stays declined. Opus 5.6 and the Fable models need 30-day data retention on your Claude organisation. Each message costs money.
 
 A product page that carries instructions cannot get past your signed limit or approve an order. It can still talk the agent into buying something you did not ask for *within* the limit.
+
+## Chat server
+
+For the web app. Set `GUARD_TICKET_KEY` (32 characters or more, `openssl rand -hex 32`) in `.env`; both the Guard and this server read it.
+
+```sh
+uv run uvicorn --factory agentpay.agent.web:create_app --port 8300   # uses your `ant auth login`
+docker compose --profile chat up                                      # or in a container, with ANTHROPIC_API_KEY
+```
+
+A signed-in user gets a ticket from `POST /mandates/{id}/chat-ticket` (port 8200), then sends `{"ticket", "message"}` to `POST /chat` and reads the steps as server-sent events. `POST /chat/reset` starts over. A ticket lasts 10 minutes. A user has one turn at a time and 60 messages an hour (`AGENT_MESSAGES_PER_HOUR`). A turn finishes even if the browser goes away. A long conversation starts over (a `restarted` event), and conversations are lost on restart.

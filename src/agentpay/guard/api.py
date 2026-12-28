@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, R
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from agentpay import ticket
 from agentpay.guard import accounts, approvals, audit, mandates
 from agentpay.guard.models import Checkout, Mandate, SigningKey, User
 
@@ -173,6 +174,21 @@ async def list_mandates(
 @router.get("/mandates/{mandate_id}")
 async def get_mandate(db: Db, user: Me, mandate_id: str):
     return await mandate_out(db, await mandates.get(db, user.id, mandate_id))
+
+
+@router.post("/mandates/{mandate_id}/chat-ticket")
+async def chat_ticket(request: Request, db: Db, user: Me, mandate_id: str):
+    """Lets the chat shop against this mandate for a few minutes. Spending is still checked."""
+    mandate = await mandates.get(db, user.id, mandate_id)
+    try:
+        await mandates.verified_terms(db, mandate)
+    except mandates.Refused as refused:
+        raise HTTPException(409, str(refused)) from None
+    key = request.app.state.settings.ticket_key
+    if key is None:
+        raise HTTPException(503, "Chat is not set up on this server")
+    made = ticket.make(key.get_secret_value(), user.id, mandate.id)
+    return {"ticket": made, "expires_in": ticket.LIFETIME}
 
 
 @router.post("/mandates/{mandate_id}/revoke")

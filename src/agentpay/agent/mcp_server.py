@@ -11,7 +11,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
-from agentpay.agent.config import ToolSettings
+from agentpay.agent.config import Keys, ToolSettings
 
 # Ids go into URL paths, so their shape is fixed.
 CartId = Annotated[str, Field(pattern=r"^cart_[0-9a-f]{24}$")]
@@ -90,7 +90,7 @@ def build_server(*, shop: httpx.AsyncClient, guard: httpx.AsyncClient, mandate_i
     return server
 
 
-def clients(settings: ToolSettings) -> tuple[httpx.AsyncClient, httpx.AsyncClient]:
+def clients(settings: Keys) -> tuple[httpx.AsyncClient, httpx.AsyncClient]:
     def client(url: str, key: str, timeout: float) -> httpx.AsyncClient:
         headers = {"Authorization": f"Bearer {key}"}
         return httpx.AsyncClient(base_url=url, headers=headers, timeout=timeout)
