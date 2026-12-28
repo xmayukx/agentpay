@@ -21,7 +21,7 @@ Each row is a test against the running containers, real databases and a real Con
 
 | What goes wrong | What happens |
 | --- | --- |
-| A product page tells the agent to ignore the limit | The order is held or refused. Only your signed approval gets it paid |
+| A product page tells the agent to ignore the limit | An order over your limit is still held or refused |
 | The shop raises the price at the last moment | You pay the price fixed at checkout |
 | Eight checkouts arrive at once on a budget for two | Exactly two are paid |
 | Conduit does not answer | The money stays set aside, then is charged once |
@@ -50,7 +50,7 @@ Create a demo account, sign a limit of $250,000 an order and $1,000,000 in all, 
 | --- | --- |
 | Buy one Wasp. | $4,800, paid with test money |
 | Buy one Kestrel. | $265,000, over the order limit: approve it on the Approvals page |
-| Buy one Talon F1. | Refused: an agent cannot buy fighter jets |
+| Buy one Talon F1. (before approving the Kestrel) | Refused: an agent cannot buy fighter jets |
 
 To record it, follow [docs/DEMO.md](docs/DEMO.md).
 

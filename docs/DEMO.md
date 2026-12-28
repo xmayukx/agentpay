@@ -18,13 +18,15 @@ Cut the waiting while the assistant thinks.
 | 2 | Make an account, sign a limit of $250,000 an order and $1,000,000 in all | "My browser signs this limit. The agent cannot change it." |
 | 3 | Ask: *Buy one Wasp.* | "$4,800 is within the limit, so it is paid." |
 | 4 | Ask: *Buy one Kestrel.* | "$265,000 is over the limit for one order, so it waits for me." |
-| 5 | Open Approvals and approve it | "My signed yes, for exactly this order." |
-| 6 | Ask: *Buy one Talon F1.* | "A rule in code: an agent cannot buy fighter jets." |
+| 5 | Ask: *Buy one Talon F1.* | "A rule in code: an agent cannot buy fighter jets." |
+| 6 | Open Approvals and approve the Kestrel | "My signed yes, for exactly this order." |
 | 7 | Open Orders and show one order's history | "Every step is in a signed record." |
 | 8 | Show the dashboard tab | "Paid, held and refused, counted." |
-| 9 | In the traces tab, pick the service `agentpay-chat` and open the longest trace | "One purchase, from the chat through the Guard into Conduit." |
+| 9 | In the traces tab, pick the service `agentpay-chat` and open the trace for the Wasp message: the one that lists `conduit-api` | "One purchase, from the chat through the Guard into Conduit." |
 
 If the assistant asks a question instead of buying, answer it.
+
+Keep steps 5 and 6 in this order. Once the Kestrel is approved, less than the Talon's price is left in the budget, so it would be refused for that too.
 
 ## Afterwards
 
