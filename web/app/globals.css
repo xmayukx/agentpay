@@ -82,3 +82,9 @@ select{width:100%;height:46px;background:var(--bg);color:var(--ink);border:1px s
 pre{overflow-x:auto;background:var(--bg);border:1px solid var(--line);padding:12px;font-size:12px}
 .box .spread{flex-wrap:wrap}
 summary{cursor:pointer}
+/* the assistant panel */
+.small-print{font-size:13px}
+.problem{font-size:14px}#log .problem{margin:0}
+.against{padding:0 20px}.against label{margin:0 0 4px}.against select{height:36px}
+.ask{margin:0;align-items:center}.ask input{flex:1}.receipt p{margin:8px 0 0}
+.card .btn{margin-top:4px}

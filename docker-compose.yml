@@ -141,15 +141,32 @@ services:
     depends_on:
       shop: {condition: service_healthy}
       guard-agent: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8300/healthz')"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # Lets the web app call the chat server, and not the other way round.
+  chat-relay:
+    build: .
+    profiles: [chat]
+    networks: [agent, chat]
+    command: python -m agentpay.relay agent 8300
+    depends_on:
+      agent: {condition: service_healthy}
 
   # The web app. It reaches the shop and the Guard's user API, and no database.
   web:
     build: ./web
-    networks: [web, account]
+    networks: [web, account, chat]
     ports: ["127.0.0.1:3000:3000"]
     environment:
       SHOP_URL: http://shop:8100
       GUARD_URL: http://guard:8200
+      # Point this at http://host.docker.internal:8300 to use a chat server run outside Docker.
+      AGENT_URL: ${WEB_AGENT_URL:-http://chat-relay:8300}
+    extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       shop: {condition: service_healthy}
       guard: {condition: service_healthy}
@@ -189,3 +206,4 @@ networks:
   agent:  # the agent's way to the Shop and to checkout, and nothing else
   web:  # the web app's way to the Shop, and not to its database
   account:  # the web app's way to the user's API, and nobody else's
+  chat:  # the web app's way to the relay in front of the chat server

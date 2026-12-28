@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import AskToBuy from "@/components/AskToBuy";
 import { dollars, products, restricted } from "@/lib/shop";
 
 export const dynamic = "force-dynamic";
@@ -43,6 +44,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
             )}
           </div>
         </div>
+        <AskToBuy name={product.name} />{" "}
         <Link className="btn line" href="/#catalogue">
           Back to catalogue
         </Link>
