@@ -1,0 +1,5 @@
+# Added to Conduit's own compose file by demo/start.sh, so that it accepts the Guard's key.
+services:
+  api:
+    environment:
+      API_KEYS: ${API_KEYS}
