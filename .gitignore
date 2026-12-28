@@ -1,5 +1,5 @@
 .env
-.env.demo
+.env.demo*
 .venv/
 __pycache__/
 node_modules/
