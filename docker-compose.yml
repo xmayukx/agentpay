@@ -20,6 +20,7 @@ services:
     networks: [shop]
     command: sh -c "alembic -n shop upgrade head && python -m agentpay.shop.seed"
     environment: &shop-env
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_ENDPOINT:-}
       SHOP_DATABASE_URL: postgresql+asyncpg://agentpay:agentpay@db:5432/shop
       SHOP_AGENT_KEY: ${SHOP_AGENT_KEY:-}
       SHOP_GUARD_KEY: ${SHOP_GUARD_KEY:-}
@@ -60,6 +61,7 @@ services:
     networks: [guard]
     command: alembic -n guard upgrade head
     environment: &guard-env
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_ENDPOINT:-}
       GUARD_DATABASE_URL: postgresql+asyncpg://agentpay:guard-local-only@guard-db:5432/guard
     depends_on:
       guard-db: {condition: service_healthy}
@@ -138,6 +140,7 @@ services:
       AGENT_MODEL: ${AGENT_MODEL:-claude-haiku-5-5}
       AGENT_SHOP_URL: http://shop:8100
       AGENT_GUARD_URL: http://guard-agent:8201
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_ENDPOINT:-}
     depends_on:
       shop: {condition: service_healthy}
       guard-agent: {condition: service_healthy}
@@ -151,7 +154,7 @@ services:
   chat-relay:
     build: .
     profiles: [chat]
-    networks: [agent, chat]
+    networks: [agent, chat, observe]
     command: python -m agentpay.relay agent 8300
     depends_on:
       agent: {condition: service_healthy}
@@ -180,6 +183,7 @@ services:
     init: true  # so that stopping it is not ignored
     environment:
       <<: *guard-env
+      WORKER_METRICS_ADDR: 0.0.0.0  # for Prometheus, on the Compose networks only
       GUARD_SHOP_KEY: ${SHOP_GUARD_KEY:-}
       GUARD_SHOP_URL: http://shop:8100
       GUARD_CONDUIT_URL: ${GUARD_CONDUIT_URL:-http://host.docker.internal:8000}
@@ -192,6 +196,52 @@ services:
     depends_on:
       guard-setup: {condition: service_completed_successfully}
       shop: {condition: service_healthy}
+
+  # --- Traces and metrics. Off unless asked for (--profile observe, with OTEL_ENDPOINT).
+  # Jaeger and Prometheus sit on several networks to hear from each service. That does not
+  # join the networks. Neither is on the chat server's: it may send traces, through a relay
+  # that passes on only that, and may read nothing.
+  otlp-relay:
+    build: .
+    profiles: [observe]
+    networks:
+      agent: {aliases: [jaeger]}  # so the chat server uses the same address as the rest
+      observe: {}
+    command: python -m agentpay.relay collector 4318
+
+  jaeger:
+    image: jaegertracing/jaeger:2.10.0
+    profiles: [observe]
+    networks:
+      checkout: {}
+      account: {}
+      observe: {aliases: [collector]}
+    ports:
+      - "127.0.0.1:16686:16686"  # the trace viewer
+      - "127.0.0.1:4318:4318"  # where traces arrive (OTLP over HTTP)
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [observe]
+    networks: [checkout, account, observe]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+    volumes: ["./observability/${PROMETHEUS_CONFIG:-prometheus.yml}:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    profiles: [observe]
+    networks: [observe]
+    environment:
+      # Local use only: anyone who can reach this port can view the dashboards.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/agentpay.json
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3001:3000"]
 
 volumes:
   pgdata:
@@ -207,3 +257,4 @@ networks:
   web:  # the web app's way to the Shop, and not to its database
   account:  # the web app's way to the user's API, and nobody else's
   chat:  # the web app's way to the relay in front of the chat server
+  observe:  # Grafana's way to what it draws

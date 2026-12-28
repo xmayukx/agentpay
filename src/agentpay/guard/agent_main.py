@@ -15,6 +15,7 @@ from agentpay.db import make_engine, make_sessionmaker
 from agentpay.guard import checkout, pay
 from agentpay.guard.conduit import Conduit
 from agentpay.guard.config import AgentSettings
+from agentpay.telemetry import instrument
 
 router = APIRouter()
 
@@ -109,4 +110,5 @@ def create_app(
         return {"status": "ok"}
 
     app.include_router(router)
+    instrument(app, "agentpay-checkout", engine)
     return app

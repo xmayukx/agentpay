@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from agentpay.db import make_engine, make_sessionmaker
 from agentpay.shop.api import router
 from agentpay.shop.config import Settings
+from agentpay.telemetry import instrument
 
 
 def create_app(settings: Settings | None = None, *, sessionmaker=None) -> FastAPI:
@@ -32,4 +33,5 @@ def create_app(settings: Settings | None = None, *, sessionmaker=None) -> FastAP
         return {"status": "ok"}
 
     app.include_router(router)
+    instrument(app, "agentpay-shop", engine)
     return app

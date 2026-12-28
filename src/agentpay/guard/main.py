@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from agentpay.db import make_engine, make_sessionmaker
 from agentpay.guard.api import router
 from agentpay.guard.config import Settings
+from agentpay.telemetry import instrument
 
 
 def create_app(settings: Settings | None = None, *, sessionmaker=None, policy=None) -> FastAPI:
@@ -46,4 +47,5 @@ def create_app(settings: Settings | None = None, *, sessionmaker=None, policy=No
         return {"status": "ok"}
 
     app.include_router(router)
+    instrument(app, "agentpay-guard", engine)
     return app

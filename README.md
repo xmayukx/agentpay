@@ -23,6 +23,8 @@ Create a demo account, sign a limit of $250,000 an order and $1,000,000 in all, 
 
 If you record it, keep the yellow banner in view, and keep `.env.demo`, your email and notifications off the screen.
 
+While it runs, http://localhost:3001 shows the numbers (Grafana) and http://localhost:16686 the traces (Jaeger). Choose the service `agentpay-chat` to follow one message through the Guard into Conduit. Each service also serves `GET /metrics`.
+
 ## The demo store
 
 The shop sells **Caliburn**, a made-up defence company: 20 invented drones, aircraft, robots and missiles. Nothing is real or for sale, and payments use Stripe test mode. The house rules stop an agent buying its fighter jets or missiles. Upgrading keeps your data: the old sample products are withdrawn from sale.

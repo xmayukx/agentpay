@@ -9,3 +9,5 @@ services:
     ports: !override ["127.0.0.1:8000:8000"]
     environment:
       API_KEYS: ${API_KEYS}
+      # Conduit's traces join AgentPay's, so one purchase is one trace.
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://host.docker.internal:4318
