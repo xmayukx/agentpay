@@ -1,12 +1,12 @@
 """The loop against a scripted model: real SDK, real tools, real Shop and Guard."""
 
 import asyncio
-import contextlib
 import json
 import os
 import pty
 import select
 import signal
+import subprocess
 import sys
 import time
 from asyncio.subprocess import PIPE
@@ -254,32 +254,25 @@ async def test_what_was_done_before_a_stop_is_remembered(world, guard):  # noqa:
 
 
 def test_ctrl_c_at_the_prompt_ends_the_chat():
-    """In a real terminal, which is where it used to hang."""
-    pid, terminal = pty.fork()
-    if pid == 0:  # pragma: no cover
-        env = {"PATH": os.environ["PATH"], "HOME": "/nonexistent"}
-        env |= {"SHOP_AGENT_KEY": "s" * 24, "GUARD_AGENT_KEY": "g" * 24}
-        env["AGENT_MANDATE_ID"] = "mnd_" + "0" * 32
-        os.chdir("/")
-        os.execve(sys.executable, [sys.executable, "-m", "agentpay.agent.chat"], env)
+    """At a real terminal, which is where it used to hang. Ctrl+C there sends SIGINT."""
+    env = {"PATH": os.environ["PATH"], "HOME": "/nonexistent"}
+    env |= {"SHOP_AGENT_KEY": "s" * 24, "GUARD_AGENT_KEY": "g" * 24}
+    env["AGENT_MANDATE_ID"] = "mnd_" + "0" * 32
+    terminal, their_end = pty.openpty()
+    chat = subprocess.Popen(
+        [sys.executable, "-m", "agentpay.agent.chat"],
+        env=env, cwd="/", stdin=their_end, stdout=their_end, stderr=their_end,
+    )  # fmt: skip
+    os.close(their_end)
     try:
         seen, deadline = b"", time.monotonic() + 30
         while b"you> " not in seen and time.monotonic() < deadline:
             if select.select([terminal], [], [], 1)[0]:
                 seen += os.read(terminal, 1000)
         assert b"you> " in seen, seen
-        os.write(terminal, b"\x03")
-        done = 0
-        while not done and time.monotonic() < deadline:
-            done, _ = os.waitpid(pid, os.WNOHANG)
-            if select.select([terminal], [], [], 0.1)[0]:
-                try:
-                    os.read(terminal, 1000)
-                except OSError:  # the other end has closed
-                    pass
-        assert done == pid, "still running after Ctrl+C"
+        chat.send_signal(signal.SIGINT)
+        chat.wait(timeout=15)
     finally:
-        with contextlib.suppress(ProcessLookupError, ChildProcessError):
-            if os.waitpid(pid, os.WNOHANG) == (0, 0):
-                os.kill(pid, signal.SIGKILL)
-                os.waitpid(pid, 0)
+        chat.kill()
+        chat.wait()
+        os.close(terminal)
