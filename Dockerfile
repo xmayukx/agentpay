@@ -8,3 +8,4 @@ RUN uv sync --frozen --no-dev
 ENV PATH="/app/.venv/bin:$PATH"
 RUN useradd --create-home app
 USER app
+CMD ["uvicorn", "--factory", "agentpay.shop.main:create_app", "--host", "0.0.0.0", "--port", "8100"]
