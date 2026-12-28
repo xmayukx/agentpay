@@ -11,11 +11,13 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
 )
-from sqlalchemy.orm import Mapped, mapped_column
-
-from agentpay.shop.db import Base
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 CURRENCY = "USD"  # the agent pays in one currency (see docs/PLAN.md)
+
+
+class Base(DeclarativeBase):
+    pass
 
 
 def utcnow() -> datetime:

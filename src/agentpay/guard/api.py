@@ -1,0 +1,128 @@
+"""Endpoints for the signed-in user. The agent has no way to reach these."""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from agentpay.guard import accounts
+from agentpay.guard.models import SigningKey, User
+
+router = APIRouter()
+
+
+async def session(request: Request):
+    async with request.app.state.sessionmaker() as s:
+        yield s
+
+
+Db = Annotated[AsyncSession, Depends(session)]
+
+
+def token_of(authorization: Annotated[str, Header()] = "") -> str:
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        raise HTTPException(401, "Sign in first", {"WWW-Authenticate": "Bearer"})
+    return token
+
+
+Token = Annotated[str, Depends(token_of)]
+
+
+async def signed_in(db: Db, token: Token) -> User:
+    user = await accounts.user_for(db, token)
+    if user is None:
+        raise HTTPException(401, "Sign in first", {"WWW-Authenticate": "Bearer"})
+    return user
+
+
+Me = Annotated[User, Depends(signed_in)]
+
+
+def client_of(request: Request) -> str:
+    # The address that connected. A web server in front of this must be taken into account.
+    return request.client.host if request.client else "unknown"
+
+
+class Body(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+
+class Credentials(Body):
+    email: str = Field(max_length=254, pattern=r"^[^@\s\x00]+@[^@\s\x00]+$")
+    password: str = Field(min_length=12, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def lower(cls, value: str) -> str:
+        value = value.lower()
+        if len(value) > 254:  # lower-casing can lengthen a string
+            raise ValueError("email is too long")
+        return value
+
+
+class NewKey(Body):
+    password: str = Field(min_length=1, max_length=128)
+    public_key: str = Field(max_length=64)
+    signature: str = Field(max_length=128)
+
+
+def key_out(key: SigningKey) -> dict:
+    return {
+        "id": key.id,
+        "public_key": key.public_key,
+        "created_at": key.created_at,
+        "revoked": key.revoked_at is not None,
+    }
+
+
+@router.post("/users", status_code=201)
+async def register(request: Request, db: Db, body: Credentials):
+    user = await accounts.register(
+        db, body.email, body.password, client_of(request), request.app.state.settings
+    )
+    return {"id": user.id, "email": user.email}
+
+
+@router.post("/sessions", status_code=201)
+async def login(request: Request, db: Db, body: Credentials):
+    settings = request.app.state.settings
+    token = await accounts.login(db, body.email, body.password, client_of(request), settings)
+    return {"token": token}
+
+
+@router.delete("/sessions/current", status_code=204)
+async def logout(db: Db, token: Token):
+    await accounts.logout(db, token)
+
+
+@router.get("/me")
+async def me(user: Me):
+    return {"id": user.id, "email": user.email}
+
+
+@router.post("/keys", status_code=201)
+async def enrol(request: Request, db: Db, user: Me, body: NewKey):
+    key = await accounts.enrol_key(
+        db,
+        user,
+        body.password,
+        body.public_key,
+        body.signature,
+        client_of(request),
+        request.app.state.settings,
+    )
+    return key_out(key)
+
+
+@router.get("/keys")
+async def keys(db: Db, user: Me):
+    return [key_out(k) for k in await accounts.keys_of(db, user.id)]
+
+
+@router.post("/keys/{key_id}/revoke")
+async def revoke(db: Db, user: Me, key_id: str):
+    if "\x00" in key_id:
+        raise HTTPException(404, "No such key")
+    return key_out(await accounts.revoke_key(db, user.id, key_id))

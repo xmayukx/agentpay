@@ -5,8 +5,8 @@ python -m agentpay.shop.seed
 
 import asyncio
 
+from agentpay.db import make_engine, make_sessionmaker
 from agentpay.shop.config import Settings
-from agentpay.shop.db import make_engine, make_sessionmaker
 from agentpay.shop.models import Product
 
 PRODUCTS = [

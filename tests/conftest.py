@@ -3,14 +3,19 @@ import os
 import httpx
 import pytest
 
+from agentpay.db import make_engine, make_sessionmaker
+from agentpay.guard.config import DatabaseSettings as GuardDatabaseSettings
+from agentpay.guard.config import Settings as GuardSettings
 from agentpay.shop.config import DatabaseSettings, Settings
-from agentpay.shop.db import Base, make_engine, make_sessionmaker
 from agentpay.shop.main import create_app
+from agentpay.shop.models import Base
 from agentpay.shop.seed import seed
 
 # Tests never read a developer's .env.
 Settings.model_config["env_file"] = None
 DatabaseSettings.model_config["env_file"] = None
+for _guard in (GuardSettings, GuardDatabaseSettings):
+    _guard.model_config["env_file"] = None
 
 AGENT, GUARD = "agent-key-for-tests", "guard-key-for-tests"
 POSTGRES = os.environ.get("TEST_DATABASE_URL", "")
