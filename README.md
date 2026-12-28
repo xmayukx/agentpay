@@ -105,6 +105,6 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 AGENT_MANDATE_ID=mnd_... uv run python -m agentpay.agent.chat
 ```
 
-Each tool call is shown as it happens. The model is `claude-haiku-5-5` unless `AGENT_MODEL` names another current one (such as `claude-sonnet-5-6` or `claude-opus-5-6`). Opus and Sonnet are sent with server-side fallbacks, which Haiku does not have, so a request Haiku declines stays declined. Each message costs money.
+Each tool call is shown as it happens. The model is `claude-haiku-5-5` unless `AGENT_MODEL` names another: `claude-sonnet-5-6` or `claude-opus-5-6` also work, while older models such as `claude-haiku-4-5` reject the request. Opus 5 and later and Sonnet 5.5 and later are sent with server-side fallbacks; Haiku has none, so a request it declines stays declined. Opus 5.6 and the Fable models need 30-day data retention on your Claude organisation. Each message costs money.
 
 A product page that carries instructions cannot get past your signed limit or approve an order. It can still talk the agent into buying something you did not ask for *within* the limit.
