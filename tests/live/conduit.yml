@@ -6,6 +6,7 @@ services:
   redis:
     ports: !reset []
   api:
+    env_file: !reset []  # nothing from a developer's own Conduit settings
     ports: !override ["127.0.0.1:8000:8000"]
     environment:
       API_KEYS: ${API_KEYS}
