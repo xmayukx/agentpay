@@ -71,7 +71,8 @@ two fix rounds, the loop stops and asks the owner.
 | 3b recovery worker | merged: agentpay #15, #16 |
 | 3c approvals | merged: agentpay #17, #18 |
 | 4a MCP server | merged: agentpay #19, #20 |
-| 4b to 6 | not started |
+| 4b agent loop | merged: agentpay #21, #22; not yet run against the live API |
+| 5 to 6 | not started |
 
 ## Follow-ups left from Phase 0
 
