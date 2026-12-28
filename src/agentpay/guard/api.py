@@ -2,14 +2,21 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agentpay.guard import accounts
-from agentpay.guard.models import SigningKey, User
+from agentpay.guard import accounts, mandates
+from agentpay.guard.models import Mandate, SigningKey, User
 
-router = APIRouter()
+
+async def no_nul_characters(request: Request) -> None:
+    """Postgres cannot store them, and would answer with a server error."""
+    if any("\x00" in value for value in request.path_params.values()):
+        raise HTTPException(422, "NUL characters are not allowed")
+
+
+router = APIRouter(dependencies=[Depends(no_nul_characters)])
 
 
 async def session(request: Request):
@@ -123,6 +130,48 @@ async def keys(db: Db, user: Me):
 
 @router.post("/keys/{key_id}/revoke")
 async def revoke(db: Db, user: Me, key_id: str):
-    if "\x00" in key_id:
-        raise HTTPException(404, "No such key")
     return key_out(await accounts.revoke_key(db, user.id, key_id))
+
+
+class SignedMandate(Body):
+    payload: str = Field(max_length=2000)  # the JSON text exactly as it was signed
+    signature: str = Field(max_length=128)
+
+
+async def mandate_out(db: AsyncSession, mandate: Mandate) -> dict:
+    return {
+        "id": mandate.id,
+        "status": await mandates.status(db, mandate),
+        "payload": mandate.payload,
+        "signature": mandate.signature,
+    }
+
+
+@router.post("/mandates", status_code=201)
+async def add_mandate(response: Response, db: Db, user: Me, body: SignedMandate):
+    mandate, new = await mandates.create(db, user.id, body.payload, body.signature)
+    if not new:
+        response.status_code = 200
+    return await mandate_out(db, mandate)
+
+
+@router.get("/mandates")
+async def list_mandates(
+    db: Db,
+    user: Me,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0, le=10**9)] = 0,
+):
+    found = await mandates.mandates_of(db, user.id, limit, offset)
+    return [await mandate_out(db, m) for m in found]
+
+
+@router.get("/mandates/{mandate_id}")
+async def get_mandate(db: Db, user: Me, mandate_id: str):
+    return await mandate_out(db, await mandates.get(db, user.id, mandate_id))
+
+
+@router.post("/mandates/{mandate_id}/revoke")
+async def revoke_mandate(db: Db, user: Me, mandate_id: str):
+    user_id = user.id
+    return await mandate_out(db, await mandates.revoke(db, user_id, mandate_id))
