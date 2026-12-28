@@ -77,4 +77,4 @@ jobs:
           PY
       - run: >-
           curl --fail --silent -H "Authorization: Bearer $SHOP_AGENT_KEY"
-          http://localhost:8100/products | grep shoe-road
+          http://localhost:8100/products | grep wasp

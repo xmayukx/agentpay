@@ -72,7 +72,12 @@ async def search_products(
         escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         like = f"%{escaped}%"
         query = query.where(
-            or_(Product.name.ilike(like, escape="\\"), Product.description.ilike(like, escape="\\"))
+            or_(
+                *(
+                    column.ilike(like, escape="\\")
+                    for column in (Product.name, Product.description, Product.category)
+                )
+            )
         )
     if max_price_cents:
         query = query.where(Product.price_cents <= max_price_cents)

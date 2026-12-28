@@ -27,6 +27,7 @@ class ProductOut(BaseModel):
     name: str
     description: str
     price_cents: int
+    category: str
 
 
 class Line(BaseModel):
