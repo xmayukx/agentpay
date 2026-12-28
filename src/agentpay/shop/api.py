@@ -60,7 +60,8 @@ def order_out(order: Order) -> dict:
     }
 
 
-@router.get("/products", response_model=list[ProductOut], dependencies=ANYONE)
+# Open to anyone, like any shop window. Carts and orders still need a key.
+@router.get("/products", response_model=list[ProductOut])
 async def search_products(
     db: Db,
     q: Annotated[str | None, Query(max_length=100)] = None,

@@ -116,8 +116,9 @@ async def test_the_guard_does_not_fill_carts(client):
 
 
 @pytest.mark.parametrize("headers", [{}, {"Authorization": AGENT}, bearer("x" * 20), bearer("")])
-async def test_nothing_is_open_without_a_key(client, headers):
-    assert (await client.get("/products", headers=headers)).status_code == 401
+async def test_only_the_catalogue_is_open_without_a_key(client, headers):
+    assert (await client.get("/products")).status_code == 200
+    assert (await client.get("/orders/x", headers=headers)).status_code == 401
     assert (await client.post("/carts", headers=headers)).status_code == 401
 
 
