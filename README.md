@@ -1,12 +1,43 @@
 # AgentPay
 
-An AI shopping agent that can only spend within a limit you signed. Test mode only.
+An AI shopping agent that can only spend within a limit you signed. Test mode only: no real money, and the shop is made up.
 
-See [docs/PLAN.md](docs/PLAN.md).
+The model can search, fill a cart and *ask* to check out. It holds no payment key. Ordinary code, the Guard, checks the order against your signed limit and is the only thing that can pay.
+
+```mermaid
+flowchart LR
+  you([You]) -- "sign limits and approvals" --> guard
+  you -- chat --> agent[Agent, Claude]
+  agent -- "search, fill a cart" --> shop[Shop]
+  agent -- "ask to check out" --> guard[Guard]
+  guard -- "fix the price" --> shop
+  guard -- "pay, within your limit" --> conduit[Conduit]
+  guard --> log[(Signed audit log)]
+```
+
+## When something goes wrong
+
+Each row is a test against the running containers, real databases and a real Conduit with its pretend provider ([tests/live](tests/live/test_failure_table.py)), run on every pull request.
+
+| What goes wrong | What happens |
+| --- | --- |
+| A product page tells the agent to ignore the limit | The order is held or refused. Only your signed approval gets it paid |
+| The shop raises the price at the last moment | You pay the price fixed at checkout |
+| Eight checkouts arrive at once on a budget for two | Exactly two are paid |
+| Conduit does not answer | The money stays set aside, then is charged once |
+| The Guard is killed in the middle of a payment | The worker finishes it, with one charge |
+| Someone edits or cuts the audit log | The check reports the entry |
+
+These tests use the agent's keys directly, standing in for a model that has been talked into anything, so they cost no Claude credit.
+
+```sh
+make test       # unit and service tests
+make test-live  # the table above; stop the demo first, and keep Conduit next to this repository
+```
 
 ## Run the demo
 
-You need Docker Desktop, [uv](https://docs.astral.sh/uv/), the [Conduit](https://github.com/xmayukx/conduit) repository next to this one, and a Claude sign-in (`ant auth login`, or `ANTHROPIC_API_KEY`; each message costs a little).
+The demo is written for Docker Desktop on a Mac. You need Docker Desktop, [uv](https://docs.astral.sh/uv/), the [Conduit](https://github.com/xmayukx/conduit) repository next to this one, and a Claude sign-in (`ant auth login`, or `ANTHROPIC_API_KEY`; each message costs a little).
 
 ```sh
 make demo         # then open http://localhost:3000; Ctrl-C stops it
@@ -21,7 +52,7 @@ Create a demo account, sign a limit of $250,000 an order and $1,000,000 in all, 
 | Buy one Kestrel. | $265,000, over the order limit: approve it on the Approvals page |
 | Buy one Talon F1. | Refused: an agent cannot buy fighter jets |
 
-If you record it, keep the yellow banner in view, and keep `.env.demo`, your email and notifications off the screen.
+To record it, follow [docs/DEMO.md](docs/DEMO.md).
 
 While it runs, http://localhost:3001 shows the numbers (Grafana) and http://localhost:16686 the traces (Jaeger). Choose the service `agentpay-chat` to follow one message through the Guard into Conduit. Each service also serves `GET /metrics`.
 
@@ -49,7 +80,7 @@ The page never holds your sign-in token: it is in an HttpOnly, same-site cookie,
 ## Run it
 
 ```bash
-cp .env.example .env        # then fill in the five keys, all different
+cp .env.example .env        # then fill in the six keys, all different
 docker compose up --build   # shop :8100, Guard for you :8200, checkout for the agent :8201
 uv sync && make test lint
 ```
