@@ -5,7 +5,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class ToolSettings(BaseSettings):
     """All the agent holds: a key to fill carts and a key to ask for a checkout."""
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore", validate_by_name=True)
+    # Only the names given below are read, and errors never repeat a value: two are keys.
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     shop_url: str = Field("http://localhost:8100", validation_alias="AGENT_SHOP_URL")
     shop_key: SecretStr = Field(validation_alias="SHOP_AGENT_KEY", min_length=16)
