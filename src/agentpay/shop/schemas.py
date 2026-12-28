@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class Body(BaseModel):
@@ -10,9 +10,14 @@ class Quantity(Body):
 
 
 class Paid(Body):
-    payment_id: str = Field(min_length=1, max_length=64)
+    payment_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
     total_cents: int = Field(strict=True, gt=0)
     currency: str = Field(min_length=3, max_length=3)
+
+    @field_validator("currency")
+    @classmethod
+    def upper(cls, value: str) -> str:
+        return value.upper()  # Stripe reports "usd"
 
 
 class ProductOut(BaseModel):

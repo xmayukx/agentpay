@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,7 +9,15 @@ from agentpay.shop.auth import require
 from agentpay.shop.models import CURRENCY, Cart, Order, Product
 from agentpay.shop.schemas import CartOut, OrderOut, Paid, ProductOut, Quantity
 
-router = APIRouter()
+
+async def no_nul_characters(request: Request) -> None:
+    """Postgres cannot store them, and would answer with a server error."""
+    values = [*request.path_params.values(), *request.query_params.values()]
+    if any("\x00" in value for value in values):
+        raise HTTPException(422, "NUL characters are not allowed")
+
+
+router = APIRouter(dependencies=[Depends(no_nul_characters)])
 ANYONE = [Depends(require("agent", "guard"))]
 AGENT = [Depends(require("agent"))]
 GUARD = [Depends(require("guard"))]
@@ -24,12 +32,17 @@ Db = Annotated[AsyncSession, Depends(session)]
 
 
 async def cart_out(db: AsyncSession, cart: Cart) -> dict:
-    lines, _ = await service.cart_lines(db, cart.id)
+    if cart.locked:  # what was locked, never today's prices
+        order = await service.order_for(db, cart.id)
+        lines, total = order.lines, order.total_cents
+    else:
+        lines, _ = await service.cart_lines(db, cart.id)
+        total = service.total_of(lines)
     return {
         "id": cart.id,
         "locked": cart.locked,
         "lines": lines,
-        "total_cents": service.total_of(lines),
+        "total_cents": total,
         "currency": CURRENCY,
     }
 
@@ -51,7 +64,7 @@ def order_out(order: Order) -> dict:
 async def search_products(
     db: Db,
     q: Annotated[str | None, Query(max_length=100)] = None,
-    max_price_cents: Annotated[int | None, Query(ge=1)] = None,
+    max_price_cents: Annotated[int | None, Query(ge=1, le=10**12)] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ):
     query = select(Product).where(Product.active)

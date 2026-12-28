@@ -1,18 +1,16 @@
 import asyncio
-import os
 from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from agentpay.shop import models  # noqa: F401  (registers the tables)
+from agentpay.shop.config import DatabaseSettings
 from agentpay.shop.db import Base
 
 fileConfig(context.config.config_file_name)
-# Read directly: running migrations should not need the API keys.
-URL = os.environ.get(
-    "SHOP_DATABASE_URL", "postgresql+asyncpg://agentpay:agentpay@localhost:5435/shop"
-)
+# The same place the app looks, .env included.
+URL = DatabaseSettings().database_url
 
 
 def run(connection) -> None:

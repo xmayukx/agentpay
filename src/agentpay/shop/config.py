@@ -2,8 +2,8 @@ from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class Settings(BaseSettings):
-    """Every value is read from SHOP_... variables. The keys have no default on purpose."""
+class DatabaseSettings(BaseSettings):
+    """All that migrations need: they should not require the API keys."""
 
     model_config = SettingsConfigDict(
         env_prefix="SHOP_",
@@ -13,6 +13,11 @@ class Settings(BaseSettings):
     )
 
     database_url: str = "postgresql+asyncpg://agentpay:agentpay@localhost:5435/shop"
+
+
+class Settings(DatabaseSettings):
+    """Every value is read from SHOP_... variables. The keys have no default on purpose."""
+
     # The agent's side may browse and fill carts.
     agent_key: SecretStr = Field(min_length=16)
     # Only the Guard may lock a price and mark an order paid.
