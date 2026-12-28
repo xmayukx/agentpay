@@ -24,7 +24,7 @@ MAX_STEPS = 12  # calls to the model for one message from the user
 NOT_REPLAYED = ("tool_use", "thinking", "redacted_thinking", "connector_text")
 
 
-# Only these take server-side fallbacks; the API rejects the field for the others.
+# The models that server-side fallback is offered for. The others are not sent the field.
 FALLS_BACK = (
     "claude-fable-",
     "claude-mythos-",

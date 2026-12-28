@@ -288,7 +288,7 @@ def test_lines_are_read_one_at_a_time_to_the_end():
     os.close(ours)
 
 
-async def test_the_default_model_is_sent_no_fallbacks_it_would_reject(world, guard):  # noqa: F811
+async def test_the_default_model_is_sent_no_fallbacks(world, guard):  # noqa: F811
     default = ChatSettings.model_fields["model"].default
     assert default == "claude-haiku-5-5"
     model = Model(([say("Hello.")], "end_turn"))
