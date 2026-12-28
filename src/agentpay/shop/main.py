@@ -2,9 +2,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from agentpay.db import make_engine, make_sessionmaker
 from agentpay.shop.api import router
 from agentpay.shop.config import Settings
-from agentpay.shop.db import make_engine, make_sessionmaker
 
 
 def create_app(settings: Settings | None = None, *, sessionmaker=None) -> FastAPI:

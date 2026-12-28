@@ -27,9 +27,13 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - name: Migrations apply cleanly and match the models
-        run: uv run alembic upgrade head && uv run alembic check
+        run: |
+          PGPASSWORD=agentpay createdb -h localhost -U agentpay guard_test
+          uv run alembic -n shop upgrade head && uv run alembic -n shop check
+          uv run alembic -n guard upgrade head && uv run alembic -n guard check
         env:
           SHOP_DATABASE_URL: postgresql+asyncpg://agentpay:agentpay@localhost:5432/test
+          GUARD_DATABASE_URL: postgresql+asyncpg://agentpay:agentpay@localhost:5432/guard_test
       - run: uv run pytest -q
   image:
     runs-on: ubuntu-latest
