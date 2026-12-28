@@ -25,8 +25,7 @@ export async function products(): Promise<Product[] | null> {
   }
 }
 
-export const dollars = (cents: number) =>
-  `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+export { dollars } from "./terms";
 
 /** What the house rules refuse an agent. The Guard decides; this only says so in advance. */
 export const restricted = (category: string) => category === "Fighter jets" || category === "Missiles";

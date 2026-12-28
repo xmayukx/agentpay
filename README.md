@@ -10,7 +10,9 @@ The shop sells **Caliburn**, a made-up defence company: 20 invented drones, airc
 
 ## Web app
 
-`make up`, then open http://localhost:3000. To work on it: `cd web && npm install && npm run dev` (it reads the shop at `SHOP_URL`, default `http://localhost:8100`). So far it shows the catalogue; sign-in, the assistant, approvals and orders are next.
+`make up`, then open http://localhost:3000. To work on it: `cd web && npm install && npm run dev` (it reads the shop at `SHOP_URL`, default `http://localhost:8100`). It shows the catalogue, lets you make a demo account, and signs your spending limit with a key that your browser makes and cannot export. The assistant, approvals and orders are next.
+
+The page never holds your sign-in token: it is in an HttpOnly, same-site cookie, and the web app passes only a short list of calls to the Guard. The web app is meant for your own computer: the Guard sees every visitor as one client, so anyone who could reach port 3000 would share the sign-in attempt limits.
 
 ## Run it
 

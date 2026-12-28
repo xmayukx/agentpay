@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Archivo } from "next/font/google";
 import Link from "next/link";
+import Account from "@/components/Account";
 import Gate from "@/components/Gate";
 import "./globals.css";
 
@@ -31,8 +32,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </Link>
             <nav>
               <Link href="/#catalogue">Catalogue</Link>
+              <Link href="/limit">Spending limit</Link>
               <Link href="/about">About this demo</Link>
             </nav>
+            <Account />
           </div>
         </header>
         <main>{children}</main>

@@ -66,7 +66,7 @@ services:
 
   guard:
     build: .
-    networks: [guard]
+    networks: [guard, account]
     command: uvicorn --factory agentpay.guard.main:create_app --host 0.0.0.0 --port 8200
     ports: ["127.0.0.1:8200:8200"]
     environment:
@@ -145,12 +145,14 @@ services:
   # The web app. It reaches the shop only.
   web:
     build: ./web
-    networks: [web]
+    networks: [web, account]
     ports: ["127.0.0.1:3000:3000"]
     environment:
       SHOP_URL: http://shop:8100
+      GUARD_URL: http://guard:8200
     depends_on:
       shop: {condition: service_healthy}
+      guard: {condition: service_healthy}
 
   # Finishes payments left hanging by a crash, a timeout or a Shop that was down.
   guard-worker:
@@ -186,3 +188,4 @@ networks:
   checkout:  # the Guard's way to the Shop
   agent:  # the agent's way to the Shop and to checkout, and nothing else
   web:  # the web app's way to the Shop, and not to its database
+  account:  # the web app's way to the user's API, and nobody else's

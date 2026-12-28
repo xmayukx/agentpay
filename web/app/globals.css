@@ -74,3 +74,11 @@ input:disabled{color:var(--mut);cursor:not-allowed}
 /* the sticky header must not cover what a link scrolls to */
 html{scroll-padding-top:120px}
 @media(max-width:760px){html{scroll-padding-top:170px}}
+
+.page.narrow{max-width:460px}
+.problem{color:var(--no);margin:12px 0 0}
+.btn.gap{margin:20px 0 10px}.btn:disabled{opacity:.5;cursor:wait}
+select{width:100%;height:46px;background:var(--bg);color:var(--ink);border:1px solid #3a3a3a;padding:0 10px;font:inherit}
+pre{overflow-x:auto;background:var(--bg);border:1px solid var(--line);padding:12px;font-size:12px}
+.box .spread{flex-wrap:wrap}
+summary{cursor:pointer}
