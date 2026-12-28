@@ -101,6 +101,26 @@ jobs:
           docker compose exec -T web node -e '
           fetch("http://chat-relay:8300/healthz", { signal: AbortSignal.timeout(3000) })
             .then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1));'
+      - name: With traces on, the chat server can send them and read nothing
+        run: |
+          export OTEL_ENDPOINT=http://jaeger:4318
+          docker compose --profile chat --profile observe up --wait -d
+          docker compose exec -T agent python - <<'PY'
+          import socket, sys, time
+          def open_to(host, port):
+              try:
+                  socket.create_connection((host, port), 3).close()
+                  return True
+              except OSError:
+                  return False
+          time.sleep(5)
+          assert open_to("jaeger", 4318), "traces cannot be sent"
+          read = [p for p in (("jaeger", 16686), ("prometheus", 9090), ("grafana", 3000),
+                              ("guard", 8200), ("web", 3000)) if open_to(*p)]
+          sys.exit(f"reachable: {read}" if read else 0)
+          PY
+          curl --fail --silent --retry 20 --retry-all-errors --retry-delay 2 \
+            'http://localhost:9090/api/v1/query?query=up' | grep -q chat-relay
       - name: The web app cannot reach a database
         run: |
           docker compose exec -T web node -e '

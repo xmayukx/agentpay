@@ -8,10 +8,12 @@ several of it, at any moment cannot charge twice.
 
 import asyncio
 import logging
+import os
 import sys
 from datetime import datetime, timedelta
 
 import httpx
+from opentelemetry.instrumentation.utils import suppress_instrumentation
 from prometheus_client import start_http_server
 from sqlalchemy import and_, func, or_, select
 
@@ -22,7 +24,7 @@ from agentpay.guard.conduit import Conduit
 from agentpay.guard.config import PaymentSettings
 from agentpay.guard.models import Checkout, utcnow
 from agentpay.telemetry import UNFINISHED as WAITING
-from agentpay.telemetry import setup_tracing
+from agentpay.telemetry import setup_tracing, tracer
 
 log = logging.getLogger(__name__)
 BATCH = 50
@@ -72,32 +74,34 @@ async def sweep(
 ) -> tuple[int, int]:
     """One pass. Returns (carts tried, carts that raised)."""
     ahead = now - utcnow() if now else timedelta()  # tests look from the future
-    async with sessionmaker() as session:
-        carts = await due(session, settings, utcnow() + ahead)
+    with suppress_instrumentation():  # an idle look for work is not worth a trace
+        async with sessionmaker() as session:
+            carts = await due(session, settings, utcnow() + ahead)
     room = asyncio.Semaphore(AT_ONCE)
 
     async def finish(cart_id: str) -> bool:
         async with room:
-            try:
-                # Scheduled first, so a cart that crashes the worker is not the next retried.
-                async with sessionmaker() as session:
-                    row = await session.get(Checkout, cart_id, with_for_update=True)
-                    # From this moment, not the start of the pass: a pass can be slow.
-                    row.next_try_at = utcnow() + ahead + delay_after(row.tries)
-                    row.tries += 1
-                    await session.commit()
-                async with sessionmaker() as session:
-                    await pay.pay(
-                        session,
-                        cart_id,
-                        conduit=conduit,
-                        shop_client=shop_client,
-                        settings=settings,
-                    )
-            except Exception:
-                log.exception("could not finish cart %s", cart_id)
-                return False
-            return True
+            with tracer.start_as_current_span("finish a payment"):
+                try:
+                    # Scheduled first, so a cart that crashes the worker is not the next retried.
+                    async with sessionmaker() as session:
+                        row = await session.get(Checkout, cart_id, with_for_update=True)
+                        # From this moment, not the start of the pass: a pass can be slow.
+                        row.next_try_at = utcnow() + ahead + delay_after(row.tries)
+                        row.tries += 1
+                        await session.commit()
+                    async with sessionmaker() as session:
+                        await pay.pay(
+                            session,
+                            cart_id,
+                            conduit=conduit,
+                            shop_client=shop_client,
+                            settings=settings,
+                        )
+                except Exception:
+                    log.exception("could not finish cart %s", cart_id)
+                    return False
+                return True
 
     done = await asyncio.gather(*(finish(cart_id) for cart_id in carts))
     return len(carts), done.count(False)
@@ -112,6 +116,15 @@ async def count_unfinished(sessionmaker) -> None:
         WAITING.labels(state).set(found.get(state, 0))
 
 
+def serve_metrics() -> None:
+    """For Prometheus. Finishing payments matters more, so a busy port only loses the numbers."""
+    address = os.environ.get("WORKER_METRICS_ADDR", "127.0.0.1")
+    try:
+        start_http_server(int(os.environ.get("WORKER_METRICS_PORT", "9100")), address)
+    except (OSError, ValueError):
+        log.exception("no metrics from this worker")
+
+
 async def run(once: bool = False) -> int:
     """With `once`, the exit code says whether the pass worked."""
     settings = PaymentSettings()
@@ -119,7 +132,7 @@ async def run(once: bool = False) -> int:
     sessionmaker = make_sessionmaker(engine)
     tracing = setup_tracing("agentpay-worker", engine=engine)
     if not once:
-        start_http_server(9100)  # for Prometheus; the worker has no other HTTP
+        serve_metrics()
     async with (
         httpx.AsyncClient(base_url=settings.conduit_url, timeout=30) as conduit_client,
         httpx.AsyncClient(base_url=settings.shop_url, timeout=5) as shop_client,
@@ -131,7 +144,8 @@ async def run(once: bool = False) -> int:
                     sessionmaker, conduit=conduit, shop_client=shop_client, settings=settings
                 )
                 if not once:  # only the running worker has anyone to tell
-                    await count_unfinished(sessionmaker)
+                    with suppress_instrumentation():
+                        await count_unfinished(sessionmaker)
             except Exception:  # the database may be restarting: try again next time
                 log.exception("sweep failed")
                 failed = 1

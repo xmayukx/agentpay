@@ -1,0 +1,9 @@
+# For the demo, where the chat server runs on this computer.
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: agentpay
+    static_configs:
+      - targets: ["shop:8100", "guard:8200", "guard-agent:8201", "guard-worker:9100"]
+      - targets: ["host.docker.internal:8300"]
