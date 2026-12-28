@@ -97,6 +97,6 @@ two fix rounds, the loop stops and asks the owner.
 | --- | --- |
 | 1 theme | approved |
 | 2 measurements and dashboards | merged: agentpay #47, #48 |
-| 3 README with diagrams | in review |
+| 3 README with diagrams | merged: agentpay #50, #51 |
 | 4 social slides | not started |
 | 5 demo video | not started |
