@@ -46,6 +46,7 @@ async def request_checkout(request: Request, body: CheckoutRequest):
             shop_key=state.settings.shop_key.get_secret_value(),
             shop_client=state.shop,
             policy_client=state.policy,
+            audit_settings=state.settings,
         )
 
 

@@ -16,7 +16,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agentpay.guard import crypto
+from agentpay.guard import audit, crypto
 from agentpay.guard.config import Settings
 from agentpay.guard.models import (
     LoginSession,
@@ -174,9 +174,14 @@ async def enrol_key(
     key = SigningKey(user_id=user_id, public_key=public_key)
     session.add(key)
     try:
-        await session.commit()
+        await session.flush()
     except IntegrityError:
         raise HTTPException(409, "That key is already enrolled") from None
+    point = await audit.append(
+        session, user_id, "key.enrolled", {"key_id": key.id, "public_key": public_key}
+    )
+    await session.commit()
+    audit.publish(settings, point)
     return key
 
 
@@ -185,10 +190,15 @@ async def keys_of(session: AsyncSession, user_id: str) -> list[SigningKey]:
     return list((await session.execute(query)).scalars())
 
 
-async def revoke_key(session: AsyncSession, user_id: str, key_id: str) -> SigningKey:
+async def revoke_key(
+    session: AsyncSession, user_id: str, key_id: str, settings: Settings
+) -> SigningKey:
     key = await session.get(SigningKey, key_id, with_for_update=True)
     if key is None or key.user_id != user_id:  # someone else's key looks absent
         raise HTTPException(404, "No such key")
-    key.revoked_at = key.revoked_at or utcnow()
-    await session.commit()
+    if key.revoked_at is None:
+        key.revoked_at = utcnow()
+        point = await audit.append(session, user_id, "key.revoked", {"key_id": key_id})
+        await session.commit()
+        audit.publish(settings, point)
     return key

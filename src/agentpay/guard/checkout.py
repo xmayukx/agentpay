@@ -13,7 +13,8 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agentpay.guard import mandates, policy, shop
+from agentpay.guard import audit, mandates, policy, shop
+from agentpay.guard.config import AuditSettings
 from agentpay.guard.models import Checkout, Mandate, utcnow
 
 RESERVED, APPROVAL_NEEDED, REFUSED, PAID = "reserved", "approval_needed", "refused", "paid"
@@ -82,6 +83,20 @@ def _settled(row: Checkout | None, mandate_id: str) -> Decision | None:
     return Decision(row.state, row.reasons, row.total_cents, row.currency, row.order_id)
 
 
+def _record(
+    cart_id: str, mandate_id: str, state: str, reasons: list[str], order: shop.Order | None = None
+) -> dict:
+    record = {"cart_id": cart_id, "mandate_id": mandate_id, "state": state, "reasons": reasons}
+    if order:
+        record |= {
+            "order_id": order.id,
+            "total_cents": order.total_cents,
+            "currency": order.currency,
+            "content_hash": order.content_hash,
+        }
+    return record
+
+
 async def checkout(
     session: AsyncSession,
     *,
@@ -91,18 +106,29 @@ async def checkout(
     shop_key: str,
     shop_client: httpx.AsyncClient,
     policy_client: httpx.AsyncClient,
+    audit_settings: AuditSettings,
 ) -> Decision:
     if done := _settled(await session.get(Checkout, cart_id), mandate_id):
         return done
     mandate = await session.get(Mandate, mandate_id)
     if mandate is None:
         raise HTTPException(404, "No such mandate")
+    user_id = mandate.user_id
+
+    async def refused_outright(reason: str) -> Decision:
+        """A refusal with no order to store, which is still recorded."""
+        data = _record(cart_id, mandate_id, REFUSED, [reason])
+        point = await audit.append(session, user_id, "checkout.decided", data)
+        await session.commit()
+        audit.publish(audit_settings, point)
+        return Decision(REFUSED, [reason])
+
     try:  # before the Shop: a certain refusal should not lock the cart for good
         early = await mandates.verified_terms(session, mandate)
     except mandates.Refused as refused:
-        return Decision(REFUSED, [str(refused)])
+        return await refused_outright(str(refused))
     if shop_id not in early.shops:
-        return Decision(REFUSED, [NOT_ON_MANDATE])
+        return await refused_outright(NOT_ON_MANDATE)
     await session.commit()  # hold no connection while waiting on others
 
     try:
@@ -111,7 +137,7 @@ async def checkout(
     except shop.CartRefused as refused:
         if refused.status == 404:
             raise HTTPException(404, "No such cart") from None
-        return Decision(REFUSED, [refused.reason])
+        return await refused_outright(refused.reason)
     except shop.ShopUnavailable as problem:
         raise HTTPException(503, f"{problem}; nothing was reserved") from None
     except policy.PolicyUnavailable:
@@ -145,9 +171,12 @@ async def checkout(
         row.lines = [line.model_dump() for line in order.lines]
         row.updated_at = utcnow()
         try:
+            data = _record(cart_id, mandate_id, state, reasons, order)
+            point = await audit.append(session, user_id, "checkout.decided", data)
             await session.commit()
         except IntegrityError:  # the same cart, under another mandate, at the same moment
             await session.rollback()
             continue
+        audit.publish(audit_settings, point)
         return Decision(state, reasons, order.total_cents, order.currency, order.id)
     raise HTTPException(409, "This cart is being checked out; try again")

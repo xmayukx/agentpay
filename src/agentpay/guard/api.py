@@ -1,12 +1,13 @@
 """Endpoints for the signed-in user. The agent has no way to reach these."""
 
+import json
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agentpay.guard import accounts, mandates
+from agentpay.guard import accounts, audit, mandates
 from agentpay.guard.models import Mandate, SigningKey, User
 
 
@@ -129,8 +130,9 @@ async def keys(db: Db, user: Me):
 
 
 @router.post("/keys/{key_id}/revoke")
-async def revoke(db: Db, user: Me, key_id: str):
-    return key_out(await accounts.revoke_key(db, user.id, key_id))
+async def revoke(request: Request, db: Db, user: Me, key_id: str):
+    settings = request.app.state.settings
+    return key_out(await accounts.revoke_key(db, user.id, key_id, settings))
 
 
 class SignedMandate(Body):
@@ -148,8 +150,10 @@ async def mandate_out(db: AsyncSession, mandate: Mandate) -> dict:
 
 
 @router.post("/mandates", status_code=201)
-async def add_mandate(response: Response, db: Db, user: Me, body: SignedMandate):
-    mandate, new = await mandates.create(db, user.id, body.payload, body.signature)
+async def add_mandate(request: Request, response: Response, db: Db, user: Me, body: SignedMandate):
+    mandate, new = await mandates.create(
+        db, user.id, body.payload, body.signature, request.app.state.settings
+    )
     if not new:
         response.status_code = 200
     return await mandate_out(db, mandate)
@@ -172,6 +176,18 @@ async def get_mandate(db: Db, user: Me, mandate_id: str):
 
 
 @router.post("/mandates/{mandate_id}/revoke")
-async def revoke_mandate(db: Db, user: Me, mandate_id: str):
-    user_id = user.id
-    return await mandate_out(db, await mandates.revoke(db, user_id, mandate_id))
+async def revoke_mandate(request: Request, db: Db, user: Me, mandate_id: str):
+    settings = request.app.state.settings
+    return await mandate_out(db, await mandates.revoke(db, user.id, mandate_id, settings))
+
+
+@router.get("/audit")
+async def my_record(
+    db: Db,
+    user: Me,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0, le=10**9)] = 0,
+):
+    """Your own entries, newest first."""
+    found = await audit.entries_of(db, user.id, limit, offset)
+    return [json.loads(entry.body) | {"hash": entry.hash} for entry in found]
