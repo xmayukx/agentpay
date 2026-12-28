@@ -1,6 +1,10 @@
 """The loop against a scripted model: real SDK, real tools, real Shop and Guard."""
 
+import asyncio
 import json
+import os
+import sys
+from asyncio.subprocess import PIPE
 
 import httpx2
 from anthropic import AsyncAnthropic
@@ -10,7 +14,7 @@ from test_guard_accounts import guard, guard_db  # noqa: F401  (fixtures)
 from test_guard_checkout import world  # noqa: F401  (fixture)
 from test_guard_pay import FakeConduit
 
-from agentpay.agent.chat import printable
+from agentpay.agent.chat import SIGN_IN, printable
 from agentpay.agent.loop import MAX_STEPS, Agent
 from agentpay.shop.models import Product
 
@@ -164,3 +168,20 @@ async def test_a_model_that_never_stops_is_stopped(world, guard):  # noqa: F811
 
 def test_control_codes_never_reach_the_terminal():
     assert printable("a\x1b]0;title\x07b\u202ec\nd") == "a]0;titlebc\nd"
+
+
+async def test_with_no_sign_in_the_chat_says_so_and_nothing_else():
+    env = {name: os.environ[name] for name in ("PATH",)} | {
+        "HOME": "/nonexistent",
+        "SHOP_AGENT_KEY": "s" * 24,
+        "GUARD_AGENT_KEY": "g" * 24,
+        "AGENT_MANDATE_ID": "mnd_" + "0" * 32,
+        "ANTHROPIC_API_KEY": "",
+    }
+    process = await asyncio.create_subprocess_exec(
+        sys.executable, "-m", "agentpay.agent.chat", env=env, cwd="/",
+        stdin=PIPE, stdout=PIPE, stderr=PIPE,
+    )  # fmt: skip
+    _, errors = await asyncio.wait_for(process.communicate(b"hi\n"), 30)
+    assert process.returncode == 1
+    assert errors.decode().strip() == SIGN_IN

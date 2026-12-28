@@ -37,7 +37,8 @@ def show(event: dict) -> None:
         print(printable(f"\n{ENDINGS.get(event['reason'], '')}"))
 
 
-async def chat(settings: ChatSettings) -> None:
+async def chat(settings: ChatSettings) -> str | None:
+    """Returns why it had to stop, if anything: exiting inside the tools would bury it."""
     key = settings.api_key.get_secret_value() if settings.api_key else None
     shop, guard = clients(settings)
     server = build_server(shop=shop, guard=guard, mandate_id=settings.mandate_id)
@@ -52,25 +53,25 @@ async def chat(settings: ChatSettings) -> None:
             try:
                 text = (await asyncio.to_thread(input, "\nyou> ")).strip()
             except EOFError:
-                return
+                return None
             if not text:
                 continue
             try:
                 async for event in agent.say(text):
                     show(event)
             except anthropic.AuthenticationError:
-                sys.exit(SIGN_IN)
+                return SIGN_IN
             except anthropic.APIError as exc:
                 print(printable(f"\nClaude did not answer: {exc.message}"))
             except TypeError as exc:  # how the SDK says it found no credentials at all
                 if "authentication" not in str(exc):
                     raise
-                sys.exit(SIGN_IN)
+                return SIGN_IN
 
 
 def main() -> None:
     try:
-        asyncio.run(chat(ChatSettings()))
+        sys.exit(asyncio.run(chat(ChatSettings())))
     except KeyboardInterrupt:
         pass
 
