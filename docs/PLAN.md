@@ -62,7 +62,8 @@ two fix rounds, the loop stops and asks the owner.
 | 0c provider calls outside the transaction | merged for create, capture and cancel: conduit #5, #6 |
 | 1a project setup | merged: agentpay #1, #2 |
 | 1b shop | merged: agentpay #3, #4 |
-| 2 to 6 | not started |
+| 2a accounts and keys | merged: agentpay #5, #6 |
+| 2b to 6 | not started |
 
 ## Follow-ups left from Phase 0
 
