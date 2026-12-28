@@ -43,6 +43,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker compose up --build --wait
+      - name: The shop cannot reach the Guard's database
+        run: >-
+          ! docker compose exec -T shop python -c
+          "import socket; socket.create_connection(('guard-db', 5432), 3)"
       - run: >-
           curl --fail --silent -H "Authorization: Bearer $SHOP_AGENT_KEY"
           http://localhost:8100/products | grep shoe-road

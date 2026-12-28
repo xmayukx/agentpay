@@ -1,3 +1,4 @@
+import asyncio
 import base64
 from datetime import timedelta
 
@@ -8,10 +9,11 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from sqlalchemy import select, update
 
 from agentpay.db import make_engine, make_sessionmaker
+from agentpay.guard import accounts
 from agentpay.guard.config import Settings
-from agentpay.guard.crypto import enrolment_message
+from agentpay.guard.crypto import enrolment_message, is_weak_key
 from agentpay.guard.main import create_app
-from agentpay.guard.models import Base, LoginSession, User, utcnow
+from agentpay.guard.models import Base, LoginSession, Throttle, User, utcnow
 
 PASSWORD = "correct horse battery"
 
@@ -105,7 +107,7 @@ async def test_wrong_logins_look_alike_and_pause_the_account(guard, guard_db):
         assert (wrong.status_code, wrong.json()) == (401, unknown.json())
     assert (await sign_in(guard)).status_code == 401  # paused, even with the right one
     async with guard_db() as s:
-        await s.execute(update(User).values(paused_until=utcnow() - timedelta(seconds=1)))
+        await s.execute(update(Throttle).values(paused_until=utcnow() - timedelta(seconds=1)))
         await s.commit()
     assert (await sign_in(guard)).status_code == 201
 
@@ -175,3 +177,70 @@ async def test_there_is_a_limit_on_active_keys(guard):
     user_id, headers = await member(guard)
     answers = [(await enrol(guard, headers, user_id)).status_code for _ in range(6)]
     assert answers == [201] * 5 + [409]
+
+
+async def test_a_strangers_guesses_do_not_lock_the_owner_out(guard, guard_db):
+    await sign_up(guard)
+    app = create_app(Settings(login_attempts=3), sessionmaker=guard_db)
+    stranger = httpx.ASGITransport(app=app, client=("203.0.113.9", 1))
+    async with httpx.AsyncClient(transport=stranger, base_url="http://test") as other:
+        for _ in range(5):
+            await sign_in(other, password="wrong password here")
+        assert (await sign_in(other)).status_code == 401
+    assert (await sign_in(guard)).status_code == 201
+
+
+@pytest.mark.skipif(not POSTGRES, reason="SQLite has no row locks")
+async def test_a_burst_of_guesses_gets_only_the_allowed_tries(guard, monkeypatch):
+    await sign_up(guard)
+    checked = []
+    real = accounts._matches
+
+    async def counting(password_hash, password):
+        checked.append(password_hash != accounts.DUMMY_HASH)
+        return await real(password_hash, password)
+
+    monkeypatch.setattr(accounts, "_matches", counting)
+    await asyncio.gather(*(sign_in(guard, password="wrong password here") for _ in range(12)))
+    assert sum(checked) == 3
+
+
+async def test_sign_ups_from_one_client_are_limited(guard_db):
+    app = create_app(Settings(signup_attempts=2), sessionmaker=guard_db)
+    transport = httpx.ASGITransport(app=app)
+    codes = []
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        for n in range(3):
+            body = {"email": f"{n}@example.com", "password": PASSWORD}
+            codes.append((await client.post("/users", json=body)).status_code)
+    assert codes == [201, 201, 429]
+
+
+async def test_an_email_that_grows_when_lowercased_is_refused(guard):
+    body = {"email": "\u0130" * 200 + "@x.c", "password": PASSWORD}
+    assert (await guard.post("/users", json=body)).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "point",
+    [
+        (1).to_bytes(32, "little"),  # the identity
+        (0).to_bytes(32, "little"),  # order 4
+        (2**255 - 20).to_bytes(32, "little"),  # order 2
+        (2**255 - 19).to_bytes(32, "little"),  # not a canonical encoding
+    ],
+)
+async def test_a_key_that_proves_nothing_is_refused(guard, point):
+    _, headers = await member(guard)
+    body = {
+        "password": PASSWORD,
+        "public_key": base64.b64encode(point).decode(),
+        "signature": base64.b64encode((1).to_bytes(32, "little") + bytes(32)).decode(),
+    }
+    assert (await guard.post("/keys", json=body, headers=headers)).status_code == 422
+
+
+def test_real_keys_are_not_called_weak():
+    for _ in range(200):
+        public = Ed25519PrivateKey.generate().public_key().public_bytes_raw()
+        assert not is_weak_key(public)
