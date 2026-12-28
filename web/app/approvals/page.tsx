@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import OrderLines from "@/components/OrderLines";
 import { all, call, Refusal } from "@/lib/client";
 import { sign, signingKey } from "@/lib/keys";
 import { approvalMessage, Order } from "@/lib/orders";
+import { usePoll } from "@/lib/poll";
 
 export default function Approvals() {
   const [userId, setUserId] = useState("");
@@ -13,6 +14,8 @@ export default function Approvals() {
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState("");
+  const [loadProblem, setLoadProblem] = useState("");
+  const latest = useRef(0);
   const [busy, setBusy] = useState(false);
 
   const fail = useCallback((error: unknown) => {
@@ -21,17 +24,22 @@ export default function Approvals() {
   }, []);
 
   const load = useCallback(async () => {
+    const mine = ++latest.current;
     try {
-      setUserId((await call<{ id: string }>("/api/guard/me")).id);
-      setOrders(await all<Order>("/api/guard/approvals"));
+      const me = await call<{ id: string }>("/api/guard/me");
+      const found = await all<Order>("/api/guard/approvals", (order) => order.cart_id);
+      if (mine !== latest.current) return; // an answer since then has made this old
+      setUserId(me.id);
+      setOrders(found);
+      setLoadProblem("");
     } catch (error) {
-      fail(error);
+      if (error instanceof Refusal && error.status === 401) window.location.assign("/signin");
+      else setLoadProblem((error as Error).message);
     }
-  }, [fail]);
+  }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  // The assistant can add an order here while the page is open.
+  usePoll(load);
 
   async function answer(order: Order, yes: boolean) {
     setBusy(true);
@@ -61,6 +69,7 @@ export default function Approvals() {
       setDone(yes ? "Approved. The payment is going through." : "Rejected. Nothing will be charged.");
     } catch (error) {
       fail(error);
+      await load(); // the order may have been answered elsewhere, or can no longer be approved
     } finally {
       setBusy(false);
     }
@@ -74,12 +83,13 @@ export default function Approvals() {
         approval is signed for exactly what you see.
       </p>
       {problem && <p className="problem" role="alert">{problem}</p>}
+      {loadProblem && <p className="problem" role="alert">{loadProblem}</p>}
       {done && (
         <p className="ok" role="status">
           {done} <Link href="/orders"><u>See your orders</u></Link>
         </p>
       )}
-      {!orders && !problem && <p className="mut">Loading</p>}
+      {!orders && !loadProblem && <p className="mut">Loading</p>}
       {orders?.length === 0 && <p className="mut">Nothing is waiting for you.</p>}
       {orders?.map((order) => (
         <div className="box" key={order.cart_id}>

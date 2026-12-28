@@ -28,12 +28,19 @@ function explain(detail: unknown): string {
   return "That did not work. Try again.";
 }
 
-/** Every item of a list the Guard hands out a page at a time. */
-export async function all<T>(url: string): Promise<T[]> {
-  const found: T[] = [];
-  for (;;) {
-    const page = await call<T[]>(`${url}?limit=100&offset=${found.length}`);
-    found.push(...page);
-    if (page.length < 100) return found;
+/**
+ * Every item of a list the Guard hands out a page at a time, newest first. Items can move
+ * between pages while we read, so each is kept once. `enough` stops early.
+ */
+export async function all<T>(
+  url: string,
+  key: (item: T) => string | number,
+  enough: (page: T[]) => boolean = () => false,
+): Promise<T[]> {
+  const found = new Map<string | number, T>();
+  for (let offset = 0; ; offset += 100) {
+    const page = await call<T[]>(`${url}?limit=100&offset=${offset}`);
+    for (const item of page) found.set(key(item), item);
+    if (page.length < 100 || enough(page)) return [...found.values()];
   }
 }
