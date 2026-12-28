@@ -40,6 +40,11 @@ async def signed_in(db: Db, token: Token) -> User:
 Me = Annotated[User, Depends(signed_in)]
 
 
+def client_of(request: Request) -> str:
+    # The address that connected. A web server in front of this must be taken into account.
+    return request.client.host if request.client else "unknown"
+
+
 class Body(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
@@ -51,7 +56,10 @@ class Credentials(Body):
     @field_validator("email")
     @classmethod
     def lower(cls, value: str) -> str:
-        return value.lower()
+        value = value.lower()
+        if len(value) > 254:  # lower-casing can lengthen a string
+            raise ValueError("email is too long")
+        return value
 
 
 class NewKey(Body):
@@ -70,15 +78,18 @@ def key_out(key: SigningKey) -> dict:
 
 
 @router.post("/users", status_code=201)
-async def register(db: Db, body: Credentials):
-    user = await accounts.register(db, body.email, body.password)
+async def register(request: Request, db: Db, body: Credentials):
+    user = await accounts.register(
+        db, body.email, body.password, client_of(request), request.app.state.settings
+    )
     return {"id": user.id, "email": user.email}
 
 
 @router.post("/sessions", status_code=201)
 async def login(request: Request, db: Db, body: Credentials):
     settings = request.app.state.settings
-    return {"token": await accounts.login(db, body.email, body.password, settings)}
+    token = await accounts.login(db, body.email, body.password, client_of(request), settings)
+    return {"token": token}
 
 
 @router.delete("/sessions/current", status_code=204)
@@ -94,7 +105,13 @@ async def me(user: Me):
 @router.post("/keys", status_code=201)
 async def enrol(request: Request, db: Db, user: Me, body: NewKey):
     key = await accounts.enrol_key(
-        db, user.id, body.password, body.public_key, body.signature, request.app.state.settings
+        db,
+        user,
+        body.password,
+        body.public_key,
+        body.signature,
+        client_of(request),
+        request.app.state.settings,
     )
     return key_out(key)
 

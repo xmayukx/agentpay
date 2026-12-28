@@ -35,3 +35,5 @@ For the signed-in user. The agent has no access to any of it.
 | `POST /sessions`, `DELETE /sessions/current` | sign in (returns a bearer token) and out |
 | `POST /keys` | enrol an Ed25519 public key: needs the session, the password again, and a signature by the new key over `agentpay:enrol-key:v1:<user id>:<public key>` |
 | `GET /keys`, `POST /keys/{id}/revoke` | list and revoke keys |
+
+Wrong passwords pause one client address for one account, so a stranger cannot lock you out. Anything placed in front of the Guard, such as the web app, has to pass the real client address through, or everyone behind it counts as one client.
