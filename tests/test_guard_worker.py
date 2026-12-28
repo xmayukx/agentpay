@@ -23,13 +23,14 @@ class Crash(BaseException):
 
 async def sweep(world, conduit, *, later=60):  # noqa: F811
     client = httpx.AsyncClient(transport=conduit, base_url="http://conduit")
-    return await worker.sweep(
+    tried, _ = await worker.sweep(
         world.guard_db,
         conduit=Conduit(client, "conduit-key-for-tests"),
         shop_client=world.shop,
         settings=PaymentSettings(shop_key=GUARD),
         now=utcnow() + timedelta(seconds=later),
     )
+    return tried
 
 
 async def only_row(world):  # noqa: F811
@@ -189,3 +190,46 @@ async def test_dying_around_any_commit_ends_in_one_charge_or_none(
         assert conduit.captures == 0
     else:
         assert (row.state, row.shop_told, conduit.captures) == ("paid", True, 1)
+
+
+async def test_the_delay_counts_from_when_the_cart_is_tried(world, guard, monkeypatch):  # noqa: F811
+    _, _, _, conduit = await left_hanging(world, guard)
+    conduit.refuse = {"create"}
+    start = utcnow()
+    times = iter([start, start, start + timedelta(seconds=400)])  # a slow pass
+    monkeypatch.setattr(worker, "utcnow", lambda: next(times))
+    await sweep(world, conduit, later=60)
+    next_try = (await only_row(world)).next_try_at.replace(tzinfo=None)
+    assert next_try > (start + timedelta(seconds=460)).replace(tzinfo=None)
+
+
+async def test_shop_news_goes_first_and_old_carts_are_not_crowded_out(world, guard):  # noqa: F811
+    _, m = await mandate(guard)
+    conduit = FakeConduit()
+    conduit.refuse = {"create"}
+    carts = [await world.cart(socks_run=1) for _ in range(3)]
+    for cart in carts:
+        await ask(world.agent(conduit=conduit), m, cart)
+    now = utcnow()
+    async with world.guard_db() as s:
+        old, new, untold = [await s.get(Checkout, cart) for cart in carts]
+        old.next_try_at = now - timedelta(seconds=500)  # tried before, long due
+        new.updated_at = now - timedelta(seconds=100)  # never tried, only just due
+        untold.state, untold.shop_told = "paid", False
+        await s.commit()
+    async with world.guard_db() as s:
+        order = await worker.due(s, PaymentSettings(shop_key=GUARD), now + timedelta(seconds=60))
+    assert order == [carts[2], carts[0], carts[1]]
+
+
+@pytest.mark.parametrize("breaks", [False, True])
+async def test_once_says_whether_it_worked(monkeypatch, breaks):
+    monkeypatch.setenv("GUARD_SHOP_KEY", GUARD)
+
+    async def fake(*args, **kwargs):
+        if breaks:
+            raise OSError("the database is down")
+        return 0, 0
+
+    monkeypatch.setattr(worker, "sweep", fake)
+    assert await worker.run(once=True) == int(breaks)

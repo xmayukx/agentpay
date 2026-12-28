@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from agentpay.db import make_engine, make_sessionmaker
-from agentpay.guard.config import AgentSettings
+from agentpay.guard.config import AgentSettings, PaymentSettings
 from agentpay.guard.config import DatabaseSettings as GuardDatabaseSettings
 from agentpay.guard.config import Settings as GuardSettings
 from agentpay.shop.config import DatabaseSettings, Settings
@@ -52,7 +52,7 @@ async def client(sessionmaker):
         yield c
 
 
-for _checkout in (AgentSettings,):
+for _checkout in (AgentSettings, PaymentSettings):
     _checkout.model_config["env_file"] = None
 os.environ["GUARD_AUDIT_KEY"] = base64.b64encode(b"audit-key-for-tests-0123456789ab").decode()
 
