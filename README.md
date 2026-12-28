@@ -41,7 +41,19 @@ Prometheus collects numbers from every AgentPay service and from Conduit, Grafan
 
 ![Prometheus targets, all up](docs/img/prometheus-targets.png)
 
-Measured speed, behaviour under failure and more screenshots are in [docs/RESULTS.md](docs/RESULTS.md).
+The Grafana dashboard after a test run of a few thousand scripted checkouts. The hump is the flat-out test, and the spike in unfinished payments is Conduit being stopped on purpose:
+
+![Grafana dashboard](docs/img/grafana.png)
+
+One chat message in Jaeger, with the model's calls and each tool it used:
+
+![A chat trace in Jaeger](docs/img/jaeger-chat.png)
+
+One checkout, from the Guard through the shop into Conduit:
+
+![A checkout trace in Jaeger](docs/img/jaeger-checkout.png)
+
+These are local test runs with pretend money. Measured speed and behaviour under failure are in [docs/RESULTS.md](docs/RESULTS.md).
 
 ## Run the demo
 
