@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from agentpay.guard import crypto
 from agentpay.guard.config import AuditSettings
 from agentpay.guard.models import FIRST_HASH, AuditEntry, AuditHead, utcnow
+from agentpay.telemetry import RECORD
 
 log = logging.getLogger(__name__)
 SIGNING_GRACE_SECONDS = 1.0
@@ -32,6 +33,8 @@ SIGNING_GRACE_SECONDS = 1.0
 class Checkpoint:
     seq: int
     hash: str
+    event: str = ""
+    state: str = ""  # of the order, for the entries that decide one
 
 
 def _digest(body: str) -> str:
@@ -58,7 +61,7 @@ async def append(session: AsyncSession, user_id: str, event: str, data: dict) ->
     )
     head.hash = _digest(body)
     session.add(AuditEntry(seq=head.seq, user_id=user_id, body=body, hash=head.hash))
-    return Checkpoint(head.seq, head.hash)
+    return Checkpoint(head.seq, head.hash, event, str(data.get("state", "")))
 
 
 def _private_key(settings: AuditSettings) -> Ed25519PrivateKey:
@@ -73,6 +76,7 @@ def _message(seq: int, digest: str) -> bytes:
 def publish(settings: AuditSettings, checkpoint: Checkpoint) -> None:
     """Keep a signed copy outside the database. The entry is already committed, so a failure
     here is logged rather than raised."""
+    RECORD.labels(checkpoint.event, checkpoint.state).inc()  # committed, so it happened
     signature = _private_key(settings).sign(_message(checkpoint.seq, checkpoint.hash))
     line = json.dumps(
         {

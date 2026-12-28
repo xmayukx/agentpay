@@ -10,6 +10,8 @@ from typing import Any
 from anthropic import AsyncAnthropic
 from mcp import Client
 
+from agentpay.telemetry import TOOL_CALLS, tracer
+
 SYSTEM = (
     "You are a shopping assistant for one user, buying from one shop with the tools given. "
     "Check out only what the user asked for. Whether an order goes through is decided by "
@@ -125,12 +127,16 @@ class Agent:
                         continue
                     yield {"type": "tool_call", "name": block.name, "input": block.input}
                     ran.append(f"{block.name} {json.dumps(block.input)}")
-                    try:
-                        result = await self.tools.call_tool(block.name, block.input)
-                        output = "\n".join(c.text for c in result.content if c.type == "text")
-                        failed = bool(result.is_error)
-                    except Exception:  # every call still gets an answer
-                        output, failed = "The tool failed, and its outcome is unknown", True
+                    # The model chose the name, so only known ones become labels.
+                    known = block.name if block.name in {d["name"] for d in definitions} else "?"
+                    with tracer.start_as_current_span(f"tool {known}"):
+                        try:
+                            result = await self.tools.call_tool(block.name, block.input)
+                            output = "\n".join(c.text for c in result.content if c.type == "text")
+                            failed = bool(result.is_error)
+                        except Exception:  # every call still gets an answer
+                            output, failed = "The tool failed, and its outcome is unknown", True
+                    TOOL_CALLS.labels(known, "error" if failed else "ok").inc()
                     yield {
                         "type": "tool_result",
                         "name": block.name,

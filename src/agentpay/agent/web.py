@@ -23,6 +23,7 @@ from agentpay import ticket
 from agentpay.agent.config import WebSettings
 from agentpay.agent.loop import Agent
 from agentpay.agent.mcp_server import build_server, clients
+from agentpay.telemetry import CHAT_TURNS, instrument
 
 log = logging.getLogger(__name__)
 CONVERSATIONS = 200  # kept in memory; the least recently used is forgotten first
@@ -116,6 +117,7 @@ def create_app(settings: WebSettings | None = None, *, claude=None, shop=None, g
     async def turn(owner: tuple[str, str], history: list, text: str, out: asyncio.Queue) -> None:
         """Runs to its end even if nobody is listening, so nothing is left half done."""
         user_id, mandate_id = owner
+        outcome = "failed"
         try:
             # A long history costs more with every message, so it does not grow for ever.
             if len(history) > HISTORY:
@@ -129,6 +131,8 @@ def create_app(settings: WebSettings | None = None, *, claude=None, shop=None, g
                 try:
                     async for step in agent.say(text):
                         out.put_nowait(step)
+                        if step["type"] == "done":
+                            outcome = step["reason"]
                         if step.get("reason") == "model_context_window_exceeded":
                             history.clear()
                 except Exception as exc:
@@ -139,6 +143,7 @@ def create_app(settings: WebSettings | None = None, *, claude=None, shop=None, g
             out.put_nowait({"type": "error", "message": NO_ANSWER})
         finally:
             busy.discard(user_id)
+            CHAT_TURNS.labels(outcome).inc()
             out.put_nowait(None)
 
     async def steps(out: asyncio.Queue) -> AsyncIterator[str]:
@@ -178,4 +183,5 @@ def create_app(settings: WebSettings | None = None, *, claude=None, shop=None, g
             raise HTTPException(409, "Still answering your last message")
         histories.pop(owner, None)
 
+    instrument(app, "agentpay-chat")
     return app

@@ -79,7 +79,8 @@ two fix rounds, the loop stops and asks the owner.
 | 5 assistant panel | merged: agentpay #35, #36 |
 | 5c approvals and orders | merged: agentpay #37, #38 |
 | 5 demo command | merged: agentpay #39, #40; phase 5 complete |
-| 6 | not started |
+| 6a traces and metrics | in review |
+| 6b to 6c | not started |
 
 ## Follow-ups left from Phase 0
 

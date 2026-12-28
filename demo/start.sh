@@ -17,7 +17,7 @@ conduit() {
     -f "$CONDUIT_DIR/docker-compose.yml" -f demo/conduit.yml "$@"
 }
 # --env-file: nothing in your own .env reaches the demo's containers.
-agentpay() { docker compose -p agentpay-demo --env-file .env.demo "$@"; }
+agentpay() { docker compose -p agentpay-demo --env-file .env.demo --profile observe "$@"; }
 
 # Made once and kept: the databases were written with them. Written whole or not at all.
 if [ ! -f .env.demo ]; then
@@ -38,6 +38,8 @@ set -a
 set +a
 export API_KEYS="agentpay:write:$GUARD_CONDUIT_KEY"
 export WEB_AGENT_URL=http://host.docker.internal:8300
+# Traces from the containers and from the chat server, which runs here.
+export OTEL_ENDPOINT=http://jaeger:4318
 # The demo pays through its own Conduit, whatever your shell or .env says.
 export GUARD_CONDUIT_URL=http://host.docker.internal:8000 GUARD_CONDUIT_PROVIDER=
 export AGENT_SHOP_URL=http://localhost:8100 AGENT_GUARD_URL=http://localhost:8201
@@ -50,7 +52,7 @@ if [ "${1:-}" = "reset" ]; then
   exit 0
 fi
 
-for port in 3000 8000 8100 8200 8201 8300 5435 5436; do
+for port in 3000 3001 4318 8000 8100 8200 8201 8300 9090 16686 5435 5436; do
   if lsof -nP -iTCP:$port -sTCP:LISTEN >/dev/null 2>&1; then
     echo "Port $port is in use. Stop what uses it (make down, Conduit, or another demo) first." >&2
     exit 1
@@ -72,5 +74,7 @@ agentpay up -d --build --wait
 
 echo
 echo "Open http://localhost:3000. Press Ctrl-C here to stop."
+echo "Dashboard: http://localhost:3001   Traces: http://localhost:16686"
 echo
-uv run uvicorn --factory agentpay.agent.web:create_app --port 8300
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 \
+  uv run uvicorn --factory agentpay.agent.web:create_app --port 8300

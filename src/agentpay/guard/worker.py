@@ -12,6 +12,7 @@ import sys
 from datetime import datetime, timedelta
 
 import httpx
+from prometheus_client import start_http_server
 from sqlalchemy import and_, func, or_, select
 
 from agentpay.db import make_engine, make_sessionmaker
@@ -20,6 +21,8 @@ from agentpay.guard.checkout import PAID, RESERVED
 from agentpay.guard.conduit import Conduit
 from agentpay.guard.config import PaymentSettings
 from agentpay.guard.models import Checkout, utcnow
+from agentpay.telemetry import UNFINISHED as WAITING
+from agentpay.telemetry import setup_tracing
 
 log = logging.getLogger(__name__)
 BATCH = 50
@@ -100,11 +103,23 @@ async def sweep(
     return len(carts), done.count(False)
 
 
+async def count_unfinished(sessionmaker) -> None:
+    """How many reservations are still open: a number that stays up means payments are stuck."""
+    async with sessionmaker() as session:
+        query = select(Checkout.state, func.count()).where(UNFINISHED).group_by(Checkout.state)
+        found = dict((await session.execute(query)).all())
+    for state in (RESERVED, PAID):
+        WAITING.labels(state).set(found.get(state, 0))
+
+
 async def run(once: bool = False) -> int:
     """With `once`, the exit code says whether the pass worked."""
     settings = PaymentSettings()
     engine = make_engine(settings.database_url)
     sessionmaker = make_sessionmaker(engine)
+    tracing = setup_tracing("agentpay-worker", engine=engine)
+    if not once:
+        start_http_server(9100)  # for Prometheus; the worker has no other HTTP
     async with (
         httpx.AsyncClient(base_url=settings.conduit_url, timeout=30) as conduit_client,
         httpx.AsyncClient(base_url=settings.shop_url, timeout=5) as shop_client,
@@ -115,6 +130,8 @@ async def run(once: bool = False) -> int:
                 _, failed = await sweep(
                     sessionmaker, conduit=conduit, shop_client=shop_client, settings=settings
                 )
+                if not once:  # only the running worker has anyone to tell
+                    await count_unfinished(sessionmaker)
             except Exception:  # the database may be restarting: try again next time
                 log.exception("sweep failed")
                 failed = 1
@@ -122,6 +139,8 @@ async def run(once: bool = False) -> int:
                 break
             await asyncio.sleep(settings.worker_seconds)
     await engine.dispose()
+    if tracing:
+        tracing.shutdown()  # send what is still waiting
     return 1 if failed else 0
 
 
