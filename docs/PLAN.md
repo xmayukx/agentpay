@@ -81,7 +81,7 @@ two fix rounds, the loop stops and asks the owner.
 | 5 demo command | merged: agentpay #39, #40; phase 5 complete |
 | 6a traces and metrics | merged: agentpay #41, #42 |
 | 6b failure tests | merged: agentpay #43, #44 |
-| 6c README and demo write-up | in review |
+| 6c README and demo write-up | merged: agentpay #45, #46 |
 
 ## Follow-ups left from Phase 0
 
