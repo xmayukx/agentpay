@@ -9,7 +9,7 @@ import logging
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agentpay.guard import audit, mandates, shop
+from agentpay.guard import approvals, audit, mandates, shop
 from agentpay.guard.checkout import FAILED, PAID, RESERVED, Decision
 from agentpay.guard.conduit import NOT_TAKEN, TAKEN, Conduit, Unknown
 from agentpay.guard.config import PaymentSettings
@@ -44,13 +44,16 @@ async def _settle(
     audit.publish(settings, point)
 
 
-async def _why_not(session: AsyncSession, mandate_id: str) -> str | None:
-    """Why this mandate may no longer be spent against, if it may not."""
-    mandate = await session.get(Mandate, mandate_id, populate_existing=True)
+async def _why_not(session: AsyncSession, cart_id: str) -> str | None:
+    """Why this money may no longer be taken, if it may not."""
+    row = await _load(session, cart_id)
+    mandate = await session.get(Mandate, row.mandate_id, populate_existing=True)
     try:
         await mandates.verified_terms(session, mandate)
     except mandates.Refused as refused:
         return str(refused)
+    if row.approval_payload is not None:
+        return await approvals.why_no_longer(session, row)
     return None
 
 
@@ -63,12 +66,12 @@ async def _charge(
         await session.commit()
         return
     if not row.create_sent:
-        if why := await _why_not(session, row.mandate_id):
+        if why := await _why_not(session, cart_id):
             await _settle(session, row, FAILED, [why], settings)  # Conduit never heard of it
             return
         row.create_sent, row.provider = True, settings.conduit_provider or None
     amount, currency, payment_id = row.total_cents, row.currency, row.payment_id
-    mandate_id, provider = row.mandate_id, row.provider
+    provider = row.provider
     description = f"AgentPay order {row.order_id}"
     await session.commit()
 
@@ -88,7 +91,7 @@ async def _charge(
         raise Unknown("Conduit's payment does not match the reservation")
     why = None
     if payment.status == "authorized":
-        why = await _why_not(session, mandate_id)
+        why = await _why_not(session, cart_id)
         await session.commit()
         if why:
             payment = await conduit.cancel(cart_id, payment_id)

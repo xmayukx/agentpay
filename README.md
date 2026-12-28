@@ -58,7 +58,8 @@ Outside Compose this app reads the Shop's guard key from `GUARD_SHOP_KEY`. `POST
 | `paid` | within your limits, and the money has been taken |
 | `reserved` | within your limits and set aside; the payment's outcome is not known yet. Ask again |
 | `failed` | the payment did not go through; the money is free again and the cart is finished |
-| `approval_needed` | over the limit for one order, but within the budget |
+| `approval_needed` | over the limit for one order, but within the budget; waits for you |
+| `rejected` | you said no; the cart is finished |
 | `refused` | with the reasons |
 
 Your signed limits are enforced in code under a lock on the mandate. `policy/checkout.rego` holds extra house rules that can only refuse; if the policy engine cannot be reached, nothing is approved.
@@ -80,3 +81,7 @@ The Guard pays through [Conduit](https://github.com/xmayukx/conduit), in test mo
 A cart gets at most one payment, however often or whenever it is retried. A mandate revoked or expired before the money is taken stops the payment, and any hold is canceled; one already being captured goes through. Budget is freed only when Conduit says the payment failed or was canceled.
 
 A recovery worker (`guard-worker`) finishes reservations nobody asked about again, and tells the Shop about payments it has not heard of. It leaves a new checkout alone for 30 seconds, then retries with growing delays, at most 5 minutes apart.
+
+## Approvals
+
+For the signed-in user, on port 8200. `GET /approvals` lists orders waiting, from the Guard's own copy. To approve one, sign `agentpay:approval:v1:` followed by JSON with exactly `user_id`, `key_id`, `mandate_id`, `cart_id`, `content_hash`, `total_cents`, `currency` and `expires_at` (at most an hour ahead), and send `{"payload", "signature"}` to `POST /approvals/{cart_id}`. `POST /approvals/{cart_id}/reject` says no. An approval lifts only the per-order limit, works once, and is paid by the worker within seconds. The house rules are asked again, and if the money cannot be taken before the approval expires, it is not taken. The list is newest first, takes `limit` and `offset`, and says in `cannot_approve` why an order would be refused now.

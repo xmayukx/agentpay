@@ -7,8 +7,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, R
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agentpay.guard import accounts, audit, mandates
-from agentpay.guard.models import Mandate, SigningKey, User
+from agentpay.guard import accounts, approvals, audit, mandates
+from agentpay.guard.models import Checkout, Mandate, SigningKey, User
 
 
 async def no_nul_characters(request: Request) -> None:
@@ -191,3 +191,49 @@ async def my_record(
     """Your own entries, newest first."""
     found = await audit.entries_of(db, user.id, limit, offset)
     return [json.loads(entry.body) | {"hash": entry.hash} for entry in found]
+
+
+def order_out(row: Checkout) -> dict:
+    """The Guard's own copy: nothing here was written by the agent."""
+    return {
+        "cart_id": row.cart_id,
+        "mandate_id": row.mandate_id,
+        "state": row.state,
+        "reasons": row.reasons,
+        "lines": row.lines,
+        "total_cents": row.total_cents,
+        "currency": row.currency,
+        "content_hash": row.content_hash,
+    }
+
+
+class SignedApproval(Body):
+    payload: str = Field(max_length=2000)
+    signature: str = Field(max_length=128)
+
+
+@router.get("/approvals")
+async def waiting_orders(
+    db: Db,
+    user: Me,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=10**9)] = 0,
+):
+    rows = await approvals.waiting(db, user.id, limit, offset)
+    return [
+        order_out(row) | {"cannot_approve": await approvals.cannot_approve(db, row)} for row in rows
+    ]
+
+
+@router.post("/approvals/{cart_id}")
+async def approve(request: Request, db: Db, user: Me, cart_id: str, body: SignedApproval):
+    state = request.app.state
+    row = await approvals.approve(
+        db, user.id, cart_id, body.payload, body.signature, state.settings, state.policy
+    )
+    return order_out(row)
+
+
+@router.post("/approvals/{cart_id}/reject")
+async def reject(request: Request, db: Db, user: Me, cart_id: str):
+    return order_out(await approvals.reject(db, user.id, cart_id, request.app.state.settings))

@@ -40,9 +40,14 @@ async def due(session, settings: PaymentSettings, now: datetime) -> list[str]:
         select(Checkout.cart_id)
         .where(
             UNFINISHED,
-            # A checkout that has only just begun is probably still being worked on.
-            Checkout.updated_at <= now - timedelta(seconds=settings.worker_grace_seconds),
-            or_(Checkout.next_try_at.is_(None), Checkout.next_try_at <= now),
+            or_(
+                Checkout.next_try_at <= now,  # scheduled, by an approval or an earlier try
+                # A checkout that has only just begun is probably still being worked on.
+                and_(
+                    Checkout.next_try_at.is_(None),
+                    Checkout.updated_at <= now - timedelta(seconds=settings.worker_grace_seconds),
+                ),
+            ),
         )
         # Telling the Shop is quick and needs no Conduit, so it goes first. Then whoever has
         # been due longest, tried before or not: neither kind can crowd out the other.

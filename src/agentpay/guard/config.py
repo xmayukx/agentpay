@@ -37,6 +37,7 @@ class Settings(AuditSettings):
     login_pause_seconds: int = Field(default=60, ge=1)
     # New accounts from one client within that same window.
     signup_attempts: int = Field(default=10, ge=1)
+    opa_url: str = "http://localhost:8181"  # house rules are asked again at approval
 
 
 class PaymentSettings(AuditSettings):

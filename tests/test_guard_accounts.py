@@ -28,9 +28,16 @@ async def guard_db(tmp_path):
     await engine.dispose()
 
 
+def allow_everything(request):
+    return httpx.Response(200, json={"result": {"deny": []}})
+
+
 @pytest.fixture
 async def guard(guard_db):
-    app = create_app(Settings(login_attempts=3), sessionmaker=guard_db)
+    policy = httpx.AsyncClient(
+        transport=httpx.MockTransport(allow_everything), base_url="http://opa"
+    )
+    app = create_app(Settings(login_attempts=3), sessionmaker=guard_db, policy=policy)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         yield client
