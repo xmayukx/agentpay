@@ -307,8 +307,11 @@ async def test_no_revocation_lands_halfway_through_a_reservation(world, guard, m
     monkeypatch.setattr(checkout, "held", revoke_meanwhile)
     r = await ask(world.agent(), m, await world.cart(shoe_road=1))
     task, finished_early = seen
-    assert (finished_early, r.json()["state"]) == (False, "reserved")
+    assert finished_early is False
     assert (await task).status_code == 200  # it goes through once the reservation is in
+    # The payment step may then see the revocation, and rightly take no money.
+    decision = (r.json()["state"], r.json()["reasons"])
+    assert decision in [("reserved", []), ("failed", ["The signing key has been revoked"])]
 
 
 def test_the_agent_key_may_not_be_the_shops_guard_key():
