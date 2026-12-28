@@ -7,7 +7,8 @@ nothing of the user's: a ticket from the Guard says who is asking.
 import asyncio
 import json
 import logging
-from collections import OrderedDict
+import time
+from collections import OrderedDict, deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -25,6 +26,7 @@ from agentpay.agent.mcp_server import build_server, clients
 
 log = logging.getLogger(__name__)
 CONVERSATIONS = 200  # kept in memory; the least recently used is forgotten first
+HISTORY = 60  # messages in one conversation before it starts over
 NO_SIGN_IN = "The chat server has no sign-in for Claude"
 NO_ANSWER = "Claude did not answer. Try again."
 
@@ -42,14 +44,21 @@ class Ticket(BaseModel):
     ticket: str = Field(max_length=500)
 
 
-class Conversation:
-    def __init__(self):
-        self.history: list = []
-        self.busy = asyncio.Lock()  # one message at a time: the history is one list
-
-
 def event(data: dict) -> str:
     return f"data: {json.dumps(data)}\n\n"
+
+
+def explain(exc: Exception) -> str:
+    """What to tell the user about a turn that broke."""
+    no_sign_in = (
+        anthropic.AuthenticationError,
+        anthropic.CredentialsError,
+        anthropic.WorkloadIdentityError,
+    )
+    # A TypeError is how the SDK says it found no credentials at all.
+    if isinstance(exc, no_sign_in) or (isinstance(exc, TypeError) and "authentication" in str(exc)):
+        return NO_SIGN_IN
+    return NO_ANSWER
 
 
 def create_app(settings: WebSettings | None = None, *, claude=None, shop=None, guard=None):
@@ -63,16 +72,23 @@ def create_app(settings: WebSettings | None = None, *, claude=None, shop=None, g
         shop, guard = clients(settings)
         ours += [shop.aclose, guard.aclose]
 
+    histories: OrderedDict[tuple[str, str], list] = OrderedDict()  # by user and mandate
+    busy: set[str] = set()  # users with a turn under way: one at a time each
+    asked: dict[str, deque[float]] = {}  # when each user sent their recent messages
+    turns: set[asyncio.Task] = set()
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         yield
+        for task in turns:
+            task.cancel()
+        await asyncio.gather(*turns, return_exceptions=True)
         for close in ours:
             await close()
 
     app = FastAPI(
         title="AgentPay chat", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
     )
-    conversations: OrderedDict[tuple[str, str], Conversation] = OrderedDict()
 
     def who(token: str) -> tuple[str, str]:
         found = ticket.read(settings.ticket_key.get_secret_value(), token)
@@ -80,39 +96,54 @@ def create_app(settings: WebSettings | None = None, *, claude=None, shop=None, g
             raise HTTPException(401, "The chat ticket is not valid or has expired")
         return found
 
-    def conversation(owner: tuple[str, str]) -> Conversation:
-        found = conversations.setdefault(owner, Conversation())
-        conversations.move_to_end(owner)
-        idle = [k for k, c in conversations.items() if not c.busy.locked() and k != owner]
-        for old in idle[: max(len(conversations) - CONVERSATIONS, 0)]:
-            del conversations[old]
+    def history_of(owner: tuple[str, str]) -> list:
+        found = histories.setdefault(owner, [])
+        histories.move_to_end(owner)
+        idle = [k for k in histories if k[0] not in busy and k != owner]
+        for old in idle[: max(len(histories) - CONVERSATIONS, 0)]:
+            del histories[old]
         return found
 
-    async def steps(chat: Conversation, mandate_id: str, text: str) -> AsyncIterator[str]:
+    def count_message(user_id: str) -> None:
+        """Each message costs the server money, so there are only so many an hour."""
+        times, now = asked.setdefault(user_id, deque()), time.monotonic()
+        while times and times[0] <= now - 3600:
+            times.popleft()
+        if len(times) >= settings.messages_per_hour:
+            raise HTTPException(429, "Too many messages this hour")
+        times.append(now)
+
+    async def turn(owner: tuple[str, str], history: list, text: str, out: asyncio.Queue) -> None:
+        """Runs to its end even if nobody is listening, so nothing is left half done."""
+        user_id, mandate_id = owner
         try:
+            # A long history costs more with every message, so it does not grow for ever.
+            if len(history) > HISTORY:
+                history.clear()
+                out.put_nowait({"type": "restarted"})
             server = build_server(shop=shop, guard=guard, mandate_id=mandate_id)
             async with Client(server) as tools:
                 agent = Agent(claude, tools, settings.model)
-                agent.messages = chat.history
-                said = agent.say(text)
+                agent.messages = history
+                # Caught inside: leaving the client would wrap the error in a group.
                 try:
-                    async for step in said:
-                        yield event(step)
-                finally:
-                    await said.aclose()  # so an abandoned turn is tidied up now
-        except (anthropic.AuthenticationError, anthropic.CredentialsError):
-            yield event({"type": "error", "message": NO_SIGN_IN})
-        except anthropic.APIError as exc:
-            log.warning("Claude did not answer: %s", exc.message)
-            yield event({"type": "error", "message": NO_ANSWER})
-        except TypeError as exc:  # how the SDK says it found no credentials at all
-            if "authentication" not in str(exc):
-                raise
-            yield event({"type": "error", "message": NO_SIGN_IN})
-        except anthropic.WorkloadIdentityError:
-            yield event({"type": "error", "message": NO_SIGN_IN})
+                    async for step in agent.say(text):
+                        out.put_nowait(step)
+                        if step.get("reason") == "model_context_window_exceeded":
+                            history.clear()
+                except Exception as exc:
+                    log.warning("a chat turn failed: %s: %s", type(exc).__name__, exc)
+                    out.put_nowait({"type": "error", "message": explain(exc)})
+        except Exception:
+            log.exception("the chat could not run a turn")
+            out.put_nowait({"type": "error", "message": NO_ANSWER})
         finally:
-            chat.busy.release()
+            busy.discard(user_id)
+            out.put_nowait(None)
+
+    async def steps(out: asyncio.Queue) -> AsyncIterator[str]:
+        while (step := await out.get()) is not None:
+            yield event(step)
 
     @app.exception_handler(RequestValidationError)
     async def invalid(_: Request, exc: RequestValidationError):
@@ -126,12 +157,16 @@ def create_app(settings: WebSettings | None = None, *, claude=None, shop=None, g
     @app.post("/chat")
     async def chat(body: Message):
         owner = who(body.ticket)
-        found = conversation(owner)
-        if found.busy.locked():
+        if owner[0] in busy:
             raise HTTPException(409, "Still answering your last message")
-        await found.busy.acquire()
+        count_message(owner[0])
+        history, out = history_of(owner), asyncio.Queue()
+        busy.add(owner[0])
+        task = asyncio.create_task(turn(owner, history, body.message, out))
+        turns.add(task)
+        task.add_done_callback(turns.discard)
         return StreamingResponse(
-            steps(found, owner[1], body.message),
+            steps(out),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         )
@@ -139,8 +174,8 @@ def create_app(settings: WebSettings | None = None, *, claude=None, shop=None, g
     @app.post("/chat/reset", status_code=204)
     async def reset(body: Ticket):
         owner = who(body.ticket)
-        if (found := conversations.get(owner)) and found.busy.locked():
+        if owner[0] in busy:
             raise HTTPException(409, "Still answering your last message")
-        conversations.pop(owner, None)
+        histories.pop(owner, None)
 
     return app

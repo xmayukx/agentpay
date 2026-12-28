@@ -118,4 +118,4 @@ uv run uvicorn --factory agentpay.agent.web:create_app --port 8300   # uses your
 docker compose --profile chat up                                      # or in a container, with ANTHROPIC_API_KEY
 ```
 
-A signed-in user gets a ticket from `POST /mandates/{id}/chat-ticket` (port 8200), then sends `{"ticket", "message"}` to `POST /chat` and reads the steps as server-sent events. `POST /chat/reset` starts over. A ticket lasts 10 minutes; conversations are kept in memory and are lost on restart.
+A signed-in user gets a ticket from `POST /mandates/{id}/chat-ticket` (port 8200), then sends `{"ticket", "message"}` to `POST /chat` and reads the steps as server-sent events. `POST /chat/reset` starts over. A ticket lasts 10 minutes. A user has one turn at a time and 60 messages an hour (`AGENT_MESSAGES_PER_HOUR`). A turn finishes even if the browser goes away. A long conversation starts over (a `restarted` event), and conversations are lost on restart.
