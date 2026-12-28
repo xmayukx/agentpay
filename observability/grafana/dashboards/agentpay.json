@@ -547,7 +547,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (service, status) (rate(agentpay_http_requests_total{status=~\"[45]xx\"}[1m])) or vector(0)",
+          "expr": "sum by (service, status) (rate(agentpay_http_requests_total{status=~\"[45]xx\"}[1m])) or on() label_replace(vector(0), \"service\", \"no errors\", \"\", \"\")",
           "legendFormat": "{{service}} {{status}}"
         }
       ],
@@ -639,6 +639,21 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "#ef8a8a"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "authorized"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9a9a96"
                 }
               }
             ]

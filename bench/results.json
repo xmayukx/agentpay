@@ -7,45 +7,46 @@
   "steady": {
     "seconds": 300,
     "agents": 8,
-    "checkouts": 1519,
+    "checkouts": 1526,
     "per_second": 5.1,
     "states": {
-      "refused": 241,
-      "approval_needed": 161,
-      "paid": 1117
+      "refused": 240,
+      "approval_needed": 160,
+      "paid": 1126
     },
+    "approvals_too_late": 0,
     "milliseconds": {
       "refused": {
-        "p50": 25,
-        "p95": 42,
-        "p99": 62,
-        "max": 101
+        "p50": 23,
+        "p95": 36,
+        "p99": 64,
+        "max": 109
       },
       "approval_needed": {
-        "p50": 25,
-        "p95": 41,
-        "p99": 57,
-        "max": 102
+        "p50": 22,
+        "p95": 33,
+        "p99": 52,
+        "max": 121
       },
       "paid": {
-        "p50": 61,
-        "p95": 94,
-        "p99": 131,
-        "max": 218
+        "p50": 54,
+        "p95": 87,
+        "p99": 153,
+        "max": 288
       }
     }
   },
   "flat_out": {
     "seconds": 30,
     "agents": 8,
-    "paid": 1172,
+    "paid": 1465,
     "not_paid": 0,
-    "paid_per_second": 39.1,
+    "paid_per_second": 48.8,
     "milliseconds": {
-      "p50": 174,
-      "p95": 227,
-      "p99": 248,
-      "max": 303
+      "p50": 139,
+      "p95": 180,
+      "p99": 201,
+      "max": 235
     }
   },
   "burst": {
@@ -54,7 +55,7 @@
     "accepted": 40,
     "refused": 60,
     "charged": 40,
-    "all_answered_seconds": 1.5
+    "all_answered_seconds": 1.1
   },
   "repeats": {
     "asked": 30,

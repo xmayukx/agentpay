@@ -41,6 +41,7 @@ for port in 3001 4318 8000 8100 8200 8201 9090 16686 5435 5436; do
   fi
 done
 
+remove  # what an earlier run may have left: its data was made with other keys
 docker network create agentpay-live-pay >/dev/null
 conduit up -d --build --wait api
 agentpay up -d --build --wait shop guard guard-agent guard-worker jaeger prometheus grafana
