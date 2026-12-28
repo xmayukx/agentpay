@@ -20,6 +20,9 @@ export async function toAssistant(request: Request, path: "/chat" | "/chat/reset
   if (!issued.ok) return passOn(issued);
   const { ticket } = (await issued.json()) as { ticket: string };
   let reply: Response;
+  // A limit on the wait for an answer to start, not on how long the steps then take.
+  const waiting = new AbortController();
+  const timer = setTimeout(() => waiting.abort(), 30_000);
   try {
     reply = await fetch(`${AGENT_URL}${path}`, {
       method: "POST",
@@ -27,10 +30,12 @@ export async function toAssistant(request: Request, path: "/chat" | "/chat/reset
       body: JSON.stringify(path === "/chat" ? { ticket, message: body?.message } : { ticket }),
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(300_000),
+      signal: waiting.signal,
     });
   } catch {
     return refuse(502, "The assistant is not running. Start it, then try again.");
+  } finally {
+    clearTimeout(timer);
   }
   // A refused ticket means the two services hold different keys, not that the user is signed out.
   if (reply.status === 401) return refuse(502, "The assistant did not accept the Guard’s ticket");

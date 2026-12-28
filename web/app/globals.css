@@ -83,21 +83,8 @@ pre{overflow-x:auto;background:var(--bg);border:1px solid var(--line);padding:12
 .box .spread{flex-wrap:wrap}
 summary{cursor:pointer}
 /* the assistant panel */
-.fab{position:fixed;right:24px;bottom:24px;z-index:4;box-shadow:0 8px 30px rgba(0,0,0,.6)}
-aside{position:fixed;z-index:5;top:0;right:0;bottom:0;width:min(420px,100%);background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column}
-aside[hidden],.fab[hidden]{display:none}
-.ah{display:flex;justify-content:space-between;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line)}
-.ah button{background:none;border:0;font-size:24px;width:44px;height:44px;cursor:pointer}
-#log{flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:12px}
-.you{align-self:flex-end;background:var(--ink);color:var(--bg);padding:10px 14px;max-width:85%}
-.bot{background:#202020;padding:10px 14px;max-width:88%}
-.step{font-size:13px;color:var(--mut);display:flex;gap:8px}.step::before{content:"✓";color:var(--ok)}
-.receipt{border:1px solid #3a3a3a;padding:14px;font-size:14px}
-.chips{display:flex;gap:6px;flex-wrap:wrap;padding:0 20px 12px}.chips button{background:none;border:1px solid #3a3a3a;padding:8px 12px;font-size:13px;cursor:pointer}
-.ask{display:flex;gap:8px;padding:16px 20px;border-top:1px solid var(--line)}
 .small-print{font-size:13px}
 .problem{font-size:14px}#log .problem{margin:0}
 .against{padding:0 20px}.against label{margin:0 0 4px}.against select{height:36px}
-.ask{margin:0}.ask input{flex:1}.receipt p{margin:8px 0 0}
+.ask{margin:0;align-items:center}.ask input{flex:1}.receipt p{margin:8px 0 0}
 .card .btn{margin-top:4px}
-footer{padding-bottom:100px}

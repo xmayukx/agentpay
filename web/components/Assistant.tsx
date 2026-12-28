@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { call, Refusal } from "@/lib/client";
-import { doing, events, Receipt, receipt, Step } from "@/lib/steps";
+import { doing, events, failed, Receipt, receipt, Step } from "@/lib/steps";
 import { dollars, Terms } from "@/lib/terms";
 
 /** Any "Ask to buy" button says what it wants with this event. */
@@ -20,12 +20,18 @@ export default function Assistant() {
   const [ready, setReady] = useState<Ready>("loading");
   const [limits, setLimits] = useState<Limit[]>([]);
   const [chosen, setChosen] = useState("");
-  const [lines, setLines] = useState<Line[]>([]);
+  // One transcript for each limit, as the chat server keeps one memory for each.
+  const [chats, setChats] = useState<Record<string, Line[]>>({});
+  const [loadProblem, setLoadProblem] = useState("");
+  const lines = chats[chosen] ?? [];
+  // Limits whose server memory has been cleared since this page loaded, to match the screen.
+  const cleared = useRef(new Set<string>());
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const log = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
+    setLoadProblem("");
     try {
       const all = await call<Limit[]>("/api/guard/mandates?limit=100&offset=0");
       const active = all.filter((l) => l.status === "active");
@@ -35,9 +41,10 @@ export default function Assistant() {
     } catch (error) {
       if (error instanceof Refusal && error.status === 401) {
         setReady("signed-out");
-        setLines([]); // the next person at this screen does not get this chat
+        setChats({}); // the next person at this screen does not get this chat
+        cleared.current.clear();
       } else {
-        setLines((l) => [...l, { kind: "problem", text: (error as Error).message }]);
+        setLoadProblem((error as Error).message);
       }
     }
   }, []);
@@ -57,13 +64,15 @@ export default function Assistant() {
 
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight });
-  }, [lines]);
+  }, [chats, chosen]);
 
-  const add = (line: Line) => setLines((l) => [...l, line]);
+  const change = (limit: string, edit: (lines: Line[]) => Line[]) =>
+    setChats((all) => ({ ...all, [limit]: edit(all[limit] ?? []) }));
+  const add = (line: Line) => change(chosen, (l) => [...l, line]);
 
   function show(step: Step) {
     if (step.type === "text") {
-      setLines((l) => {
+      change(chosen, (l) => {
         const last = l.at(-1);
         return last?.kind === "bot"
           ? [...l.slice(0, -1), { kind: "bot", text: last.text + step.text }]
@@ -74,7 +83,7 @@ export default function Assistant() {
     } else if (step.type === "tool_result") {
       const answer = step.name === "request_checkout" && step.ok ? receipt(step.output) : null;
       if (answer) add({ kind: "receipt", receipt: answer });
-      else if (!step.ok) add({ kind: "problem", text: step.output });
+      else if (!step.ok) add({ kind: "problem", text: failed(step.name) });
     } else if (step.type === "error") {
       add({ kind: "problem", text: step.message });
     } else if (step.type === "restarted") {
@@ -90,6 +99,19 @@ export default function Assistant() {
     if (!message || busy) return;
     setBusy(true);
     setDraft("");
+    const giveBack = () => setDraft((typed) => typed || message);
+    try {
+      if (!cleared.current.has(chosen)) {
+        await call("/api/chat/reset", "POST", { mandate_id: chosen });
+        cleared.current.add(chosen);
+      }
+    } catch (error) {
+      add({ kind: "problem", text: (error as Error).message });
+      giveBack();
+      setBusy(false);
+      await load();
+      return;
+    }
     add({ kind: "you", text: message });
     try {
       const reply = await fetch("/api/chat", {
@@ -100,6 +122,7 @@ export default function Assistant() {
       if (!reply.ok || !reply.body) {
         const detail = (await reply.json().catch(() => null))?.detail;
         add({ kind: "problem", text: typeof detail === "string" ? detail : "That did not work. Try again." });
+        giveBack();
         await load(); // the sign-in or the limit may have ended
         return;
       }
@@ -127,7 +150,7 @@ export default function Assistant() {
   async function startOver() {
     try {
       await call("/api/chat/reset", "POST", { mandate_id: chosen });
-      setLines([]);
+      change(chosen, () => []);
     } catch (error) {
       add({ kind: "problem", text: (error as Error).message });
     }
@@ -167,6 +190,7 @@ export default function Assistant() {
               {line.receipt.reasons.map((reason) => (
                 <p key={reason} className="mut">{reason}</p>
               ))}
+              {line.receipt.order && <p className="mut small-print">Order {line.receipt.order}</p>}
             </div>
           ) : (
             <div key={i} className={line.kind}>{line.text}</div>
@@ -174,6 +198,12 @@ export default function Assistant() {
         )}
         {busy && <div className="mut small-print">Working</div>}
       </div>
+      {loadProblem && (
+        <div className="ask">
+          <p className="problem" role="alert">{loadProblem}</p>
+          <button className="btn line small" onClick={load}>Try again</button>
+        </div>
+      )}
       {ready === "signed-out" && (
         <p className="ask">
           <Link className="btn wide" href="/signin" onClick={() => setOpen(false)}>Sign in to use it</Link>

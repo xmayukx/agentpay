@@ -26,7 +26,17 @@ export function doing(name: string, input: Record<string, unknown>): string {
   return name;
 }
 
-export type Receipt = { label: string; tone: "ok" | "wait" | "no"; total: string; reasons: string[] };
+/** The raw error is written for the model; this is what the person is told. */
+export function failed(name: string): string {
+  if (name === "search_products") return "The search did not work.";
+  if (name === "add_to_cart") return "That could not be added to the cart.";
+  if (name === "request_checkout") {
+    return "Checkout gave no clear answer. Ask the assistant what happened before trying again.";
+  }
+  return "A step did not work.";
+}
+
+export type Receipt = { label: string; tone: "ok" | "wait" | "no"; total: string; reasons: string[]; order: string };
 
 const STATES: Record<string, [string, Receipt["tone"]]> = {
   paid: ["Paid (test money)", "ok"],
@@ -48,6 +58,7 @@ export function receipt(output: string): Receipt | null {
       tone: state[1],
       total: typeof data.total_cents === "number" ? dollars(data.total_cents) : "",
       reasons: Array.isArray(data.reasons) ? data.reasons.map(String) : [],
+      order: typeof data.order_id === "string" ? data.order_id : "",
     };
   } catch {
     return null;
