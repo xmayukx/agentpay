@@ -22,11 +22,12 @@ uv sync && make test lint
 
 ## Shop API
 
-Every request needs `Authorization: Bearer <key>`.
+Every request except the catalogue needs `Authorization: Bearer <key>`.
 
 | Call | Who |
 | --- | --- |
-| `GET /products?q=&max_price_cents=` , `GET /carts/{id}`, `GET /orders/{id}` | agent or Guard |
+| `GET /products?q=&max_price_cents=` | anyone, no key |
+| `GET /carts/{id}`, `GET /orders/{id}` | agent or Guard |
 | `POST /carts`, `PUT` and `DELETE /carts/{id}/items/{product}` | agent |
 | `POST /carts/{id}/lock` (fixes contents and price, returns the order) | Guard |
 | `POST /orders/{id}/paid` | Guard |

@@ -12,5 +12,7 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 COPY --from=build /web/.next/standalone ./
 COPY --from=build /web/.next/static ./.next/static
 COPY --from=build /web/public ./public
+# Next keeps resized images here
+RUN mkdir -p .next/cache && chown node:node .next/cache
 USER node
 CMD ["node", "server.js"]

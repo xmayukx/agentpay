@@ -23,7 +23,7 @@ export default function Gate() {
   };
 
   return (
-    <dialog ref={dialog} onClose={remember} aria-labelledby="gate-title">
+    <dialog ref={dialog} aria-labelledby="gate-title">
       <h2 id="gate-title">This store is fictional</h2>
       <ul>
         <li>It is a side project that demos AgentPay, a way to limit what an AI agent can spend.</li>
@@ -31,7 +31,8 @@ export default function Gate() {
         <li>Nothing is for sale, nothing is shipped and no money is taken, in rupees or any currency.</li>
         <li>Don’t enter real passwords, card numbers or personal details anywhere.</li>
       </ul>
-      <form method="dialog">
+      {/* remembered only when the button is pressed, not when Escape closes it */}
+      <form method="dialog" onSubmit={remember}>
         <button className="btn wide">I understand it’s a demo</button>
       </form>
     </dialog>

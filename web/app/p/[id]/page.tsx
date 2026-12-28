@@ -39,7 +39,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
             {restricted(product.category) ? (
               <span className="no">No, restricted</span>
             ) : (
-              <span className="ok">Within your limit</span>
+              <span className="ok">Yes, if it fits your signed limit</span>
             )}
           </div>
         </div>
