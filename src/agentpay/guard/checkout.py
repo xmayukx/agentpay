@@ -34,7 +34,7 @@ class Decision:
 
 
 def dollars(cents: int) -> str:
-    return f"${cents // 100}.{cents % 100:02d}"
+    return f"${cents // 100:,}.{cents % 100:02d}"
 
 
 NOT_ON_MANDATE = "This shop is not on the mandate"

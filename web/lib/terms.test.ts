@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { allowed, paging } from "./allowed.ts";
+import { events, receipt } from "./steps.ts";
 import { base64, cents, dollars, mandateId } from "./terms.ts";
 
 test("amounts are read exactly", () => {
@@ -37,4 +38,19 @@ test("amounts show whole dollars or two places", () => {
 test("only paging numbers are passed on", () => {
   assert.equal(paging(new URLSearchParams("limit=100&offset=0&x=1")), "?limit=100&offset=0");
   assert.equal(paging(new URLSearchParams("limit=a&offset=-1")), "");
+});
+
+test("only whole events are read, the rest waits", () => {
+  const first = events('data: {"type":"text","text":"a"}\n\ndata: {"type":"do');
+  assert.deepEqual(first.steps, [{ type: "text", text: "a" }]);
+  const second = events(first.rest + 'ne","reason":"end_turn"}\n\n');
+  assert.deepEqual(second.steps, [{ type: "done", reason: "end_turn" }]);
+  assert.equal(second.rest, "");
+});
+
+test("a receipt comes only from a checkout answer", () => {
+  const paid = receipt('{"state":"paid","reasons":[],"total_cents":480000}');
+  assert.deepEqual(paid, { label: "Paid (test money)", tone: "ok", total: "$4,800", reasons: [] });
+  assert.equal(receipt('{"state":"unheard_of"}'), null);
+  assert.equal(receipt("No answer from checkout"), null);
 });

@@ -127,7 +127,7 @@ services:
   agent:
     build: .
     profiles: [chat]
-    networks: [agent]
+    networks: [agent, chat]
     command: uvicorn --factory agentpay.agent.web:create_app --host 0.0.0.0 --port 8300
     ports: ["127.0.0.1:8300:8300"]
     environment:
@@ -145,11 +145,14 @@ services:
   # The web app. It reaches the shop and the Guard's user API, and no database.
   web:
     build: ./web
-    networks: [web, account]
+    networks: [web, account, chat]
     ports: ["127.0.0.1:3000:3000"]
     environment:
       SHOP_URL: http://shop:8100
       GUARD_URL: http://guard:8200
+      # Point this at http://host.docker.internal:8300 to use a chat server run outside Docker.
+      AGENT_URL: ${WEB_AGENT_URL:-http://agent:8300}
+    extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       shop: {condition: service_healthy}
       guard: {condition: service_healthy}
@@ -189,3 +192,4 @@ networks:
   agent:  # the agent's way to the Shop and to checkout, and nothing else
   web:  # the web app's way to the Shop, and not to its database
   account:  # the web app's way to the user's API, and nobody else's
+  chat:  # the web app's way to the chat server

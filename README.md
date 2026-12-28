@@ -10,7 +10,14 @@ The shop sells **Caliburn**, a made-up defence company: 20 invented drones, airc
 
 ## Web app
 
-`make up`, then open http://localhost:3000. To work on it: `cd web && npm install && npm run dev` (it reads the shop at `SHOP_URL`, default `http://localhost:8100`). It shows the catalogue, lets you make a demo account, and signs your spending limit with a key that your browser makes and cannot export. The assistant, approvals and orders are next.
+`make up`, then open http://localhost:3000. To work on it: `cd web && npm install && npm run dev` (it reads the shop at `SHOP_URL`, default `http://localhost:8100`). It shows the catalogue, lets you make a demo account, and signs your spending limit with a key that your browser makes and cannot export. Approvals and orders screens are next.
+
+The assistant needs the chat server. With an API key: `docker compose --profile chat up --build`. With an `ant auth login` sign-in, which a container cannot use, run the chat server on your computer and point the web app at it:
+
+```sh
+WEB_AGENT_URL=http://host.docker.internal:8300 docker compose up --build -d
+uv run --env-file .env uvicorn --factory agentpay.agent.web:create_app --port 8300
+```
 
 The page never holds your sign-in token: it is in an HttpOnly, same-site cookie, and the web app passes only a short list of calls to the Guard. The web app is meant for your own computer: the Guard sees every visitor as one client, so anyone who could reach port 3000 would share the sign-in attempt limits.
 

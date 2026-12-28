@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Archivo } from "next/font/google";
 import Link from "next/link";
 import Account from "@/components/Account";
+import Assistant from "@/components/Assistant";
 import Gate from "@/components/Gate";
 import "./globals.css";
 
@@ -57,6 +58,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </p>
           </div>
         </footer>
+        <Assistant />
         <Gate />
       </body>
     </html>

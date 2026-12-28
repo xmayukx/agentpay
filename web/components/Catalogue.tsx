@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
+import AskToBuy from "./AskToBuy";
 
 export type Card = { id: string; name: string; description: string; price: string; category: string };
 
@@ -41,6 +42,7 @@ export default function Catalogue({ cards }: { cards: Card[] }) {
               </span>
               <span className="mut">{card.description}</span>
             </Link>
+            <AskToBuy name={card.name} small />
           </article>
         ))}
       </div>
