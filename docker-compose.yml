@@ -13,11 +13,23 @@ services:
       timeout: 3s
       retries: 20
 
+  # Creates the tables and the sample products, then exits.
+  shop-setup:
+    build: .
+    command: sh -c "alembic upgrade head && python -m agentpay.shop.seed"
+    environment: &shop-env
+      SHOP_DATABASE_URL: postgresql+asyncpg://agentpay:agentpay@db:5432/shop
+      SHOP_AGENT_KEY: ${SHOP_AGENT_KEY:-}
+      SHOP_GUARD_KEY: ${SHOP_GUARD_KEY:-}
+    depends_on:
+      db: {condition: service_healthy}
+
   shop:
     build: .
     ports: ["127.0.0.1:8100:8100"]
+    environment: *shop-env
     depends_on:
-      db: {condition: service_healthy}
+      shop-setup: {condition: service_completed_successfully}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8100/healthz')"]
       interval: 3s

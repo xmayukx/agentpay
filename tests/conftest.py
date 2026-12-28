@@ -1,0 +1,44 @@
+import os
+
+import httpx
+import pytest
+
+from agentpay.shop.config import Settings
+from agentpay.shop.db import Base, make_engine, make_sessionmaker
+from agentpay.shop.main import create_app
+from agentpay.shop.seed import seed
+
+# Tests never read a developer's .env.
+Settings.model_config["env_file"] = None
+
+AGENT, GUARD = "agent-key-for-tests", "guard-key-for-tests"
+POSTGRES = os.environ.get("TEST_DATABASE_URL", "")
+
+
+def bearer(key: str) -> dict:
+    return {"Authorization": f"Bearer {key}"}
+
+
+def settings() -> Settings:
+    return Settings(agent_key=AGENT, guard_key=GUARD)
+
+
+@pytest.fixture
+async def sessionmaker(tmp_path):
+    # SQLite by default so tests need nothing running; CI sets TEST_DATABASE_URL to Postgres.
+    engine = make_engine(POSTGRES or f"sqlite+aiosqlite:///{tmp_path / 'test.db'}")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.drop_all)
+        await connection.run_sync(Base.metadata.create_all)
+    maker = make_sessionmaker(engine)
+    await seed(maker)
+    yield maker
+    await engine.dispose()
+
+
+@pytest.fixture
+async def client(sessionmaker):
+    app = create_app(settings(), sessionmaker=sessionmaker)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        yield c
