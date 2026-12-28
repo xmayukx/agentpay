@@ -15,15 +15,16 @@ MAX_PRODUCTS_PER_CART = 20
 
 
 async def get_cart(session: AsyncSession, cart_id: str, *, lock: bool = False) -> Cart:
-    query = select(Cart).where(Cart.id == cart_id)
+    # populate_existing: another request may have locked a cart this session already holds.
+    query = select(Cart).where(Cart.id == cart_id).execution_options(populate_existing=True)
     cart = (await session.execute(query.with_for_update() if lock else query)).scalar_one_or_none()
     if cart is None:
         raise HTTPException(404, "No such cart")
     return cart
 
 
-async def cart_lines(session: AsyncSession, cart_id: str) -> tuple[list[dict], bool]:
-    """The cart's lines at current prices, and whether everything in it is still on sale."""
+async def cart_lines(session: AsyncSession, cart_id: str) -> tuple[list[dict], list[str]]:
+    """The cart's lines at current prices, and the ids of any no longer on sale."""
     rows = (
         await session.execute(
             select(CartItem, Product)
@@ -41,7 +42,7 @@ async def cart_lines(session: AsyncSession, cart_id: str) -> tuple[list[dict], b
         }
         for item, product in rows
     ]
-    return lines, all(product.active for _, product in rows)
+    return lines, [product.id for _, product in rows if not product.active]
 
 
 def total_of(lines: list[dict]) -> int:
@@ -84,16 +85,20 @@ def content_hash(cart_id: str, lines: list[dict], total: int, currency: str) -> 
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
+async def order_for(session: AsyncSession, cart_id: str) -> Order:
+    return (await session.execute(select(Order).where(Order.cart_id == cart_id))).scalar_one()
+
+
 async def lock_cart(session: AsyncSession, cart_id: str) -> Order:
     """Fix the contents and price. Asking again returns the same order."""
     cart = await get_cart(session, cart_id, lock=True)
     if cart.locked:
-        return (await session.execute(select(Order).where(Order.cart_id == cart_id))).scalar_one()
-    lines, on_sale = await cart_lines(session, cart_id)
+        return await order_for(session, cart_id)
+    lines, withdrawn = await cart_lines(session, cart_id)
     if not lines:
         raise HTTPException(409, "The cart is empty")
-    if not on_sale:
-        raise HTTPException(409, "Something in the cart is no longer on sale")
+    if withdrawn:
+        raise HTTPException(409, f"No longer on sale: {', '.join(withdrawn)}")
     total = total_of(lines)
     order = Order(
         cart_id=cart_id,

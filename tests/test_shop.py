@@ -178,3 +178,40 @@ def test_the_shop_will_not_start_without_two_good_keys(keys, monkeypatch):
     with pytest.raises(ValidationError) as error:
         Settings(**keys)
     assert "a" * 20 not in str(error.value)
+
+
+async def test_a_locked_cart_shows_what_was_locked(client, sessionmaker):
+    cart = await new_cart(client, shoe_road=1)
+    order = (await lock(client, cart)).json()
+    await set_price(sessionmaker, "shoe-road", 9900)
+    shown = (await client.get(f"/carts/{cart}", headers=bearer(AGENT))).json()
+    assert (shown["total_cents"], shown["lines"]) == (order["total_cents"], order["lines"])
+
+
+async def test_the_withdrawn_product_is_named(client, sessionmaker):
+    cart = await new_cart(client, shoe_road=1, bottle=1)
+    await set_price(sessionmaker, "bottle", active=False)
+    assert "bottle" in (await lock(client, cart)).json()["detail"]
+
+
+async def test_lowercase_currency_is_the_same_money(client):
+    order = (await lock(client, await new_cart(client, shoe_road=1))).json()
+    assert (await pay(client, order, currency="usd")).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/products?max_price_cents=99999999999999999999",
+        "/products?q=%00",
+        "/carts/%00",
+        "/orders/%00",
+    ],
+)
+async def test_hostile_input_is_a_422_not_a_crash(client, path):
+    assert (await client.get(path, headers=bearer(AGENT))).status_code == 422
+
+
+async def test_a_nul_in_the_payment_id_is_refused(client):
+    order = (await lock(client, await new_cart(client, shoe_road=1))).json()
+    assert (await pay(client, order, payment="pay\x00")).status_code == 422
