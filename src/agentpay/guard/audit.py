@@ -7,10 +7,12 @@ to a file outside the database. The signing key is not in the database either.
 Call `append` last in a transaction, and `publish` with its result after the commit.
 """
 
+import asyncio
 import base64
 import hashlib
 import json
 import logging
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +25,7 @@ from agentpay.guard.config import AuditSettings
 from agentpay.guard.models import FIRST_HASH, AuditEntry, AuditHead, utcnow
 
 log = logging.getLogger(__name__)
+SIGNING_GRACE_SECONDS = 1.0
 
 
 @dataclass(frozen=True)
@@ -79,8 +82,13 @@ def publish(settings: AuditSettings, checkpoint: Checkpoint) -> None:
         }
     )
     try:
-        with open(settings.audit_file, "a") as file:
-            file.write(line + "\n")
+        with open(settings.audit_file, "a+b") as file:
+            # After a half-written line, start a new one, so that only that one is lost.
+            if file.tell():
+                file.seek(-1, os.SEEK_END)
+                if file.read(1) != b"\n":
+                    line = "\n" + line
+            file.write(f"{line}\n".encode())  # appended at the end, wherever we read
     except OSError:
         log.exception("could not write the audit checkpoint for entry %s", checkpoint.seq)
 
@@ -94,21 +102,49 @@ async def entries_of(
     return list((await session.execute(query)).scalars())
 
 
+def _checkpoints(settings: AuditSettings) -> tuple[dict[int, set[str]], int]:
+    """(entry -> the hashes signed for it, how many lines are damaged or not ours)."""
+    public = base64.b64encode(_private_key(settings).public_key().public_bytes_raw()).decode()
+    try:
+        lines = Path(settings.audit_file).read_bytes().splitlines()
+    except FileNotFoundError:
+        lines = []
+    signed_for, bad = {}, 0
+    for line in filter(None, lines):
+        try:
+            point = json.loads(line)
+            seq, digest = int(point["seq"]), str(point["hash"])
+            signed = crypto.verify(public, point["signature"], _message(seq, digest))
+        except (ValueError, KeyError, TypeError):
+            signed = False
+        if signed:
+            signed_for.setdefault(seq, set()).add(digest)
+        else:
+            bad += 1
+    return signed_for, bad
+
+
 async def verify(session: AsyncSession, settings: AuditSettings) -> list[str]:
     """What is wrong with the log. An empty list means nothing was found."""
+    # Checkpoints first: each is written after its entry is committed, so every entry named
+    # here is already there to be read, even while the Guard is working.
+    signed_for, bad = _checkpoints(settings)
     problems, hashes, previous = [], {}, FIRST_HASH
     rows = await session.stream_scalars(select(AuditEntry).order_by(AuditEntry.seq))
     expected = 1
     async for row in rows:
-        if row.seq != expected:
-            problems.append(f"entry {expected} is missing")
+        gap = row.seq != expected
+        if gap:
+            last = row.seq - 1
+            problems.append(
+                f"entry {expected} is missing"
+                if last == expected
+                else f"entries {expected} to {last} are missing"
+            )
         try:
             body = json.loads(row.body)
-            linked = (body["seq"], body["prev"], body["user_id"]) == (
-                row.seq,
-                previous,
-                row.user_id,
-            )
+            linked = (body["seq"], body["user_id"]) == (row.seq, row.user_id)
+            linked = linked and (gap or body["prev"] == previous)
         except (ValueError, KeyError, TypeError):
             linked = False
         if not linked or _digest(row.body) != row.hash:
@@ -116,24 +152,22 @@ async def verify(session: AsyncSession, settings: AuditSettings) -> list[str]:
         previous = hashes[row.seq] = row.hash
         expected = row.seq + 1
 
-    public = base64.b64encode(_private_key(settings).public_key().public_bytes_raw()).decode()
-    try:
-        lines = Path(settings.audit_file).read_text().splitlines()  # noqa: ASYNC240
-    except FileNotFoundError:
-        lines = []
-    if hashes and not lines:
-        problems.append("there are no checkpoints to compare with")
-    for line in lines:
-        try:
-            point = json.loads(line)
-            seq, digest = point["seq"], point["hash"]
-            signed = crypto.verify(public, point["signature"], _message(seq, digest))
-        except (ValueError, KeyError, TypeError):
-            signed = False
-        if not signed:
-            problems.append("a checkpoint is damaged or was not signed by this Guard")
-        elif seq not in hashes:
+    if hashes and not signed_for and not bad:
+        return problems + ["there are no checkpoints to compare with"]
+    if hashes.keys() - signed_for.keys():
+        await asyncio.sleep(SIGNING_GRACE_SECONDS)  # one may be on its way to the file
+        later, bad = _checkpoints(settings)
+        signed_for |= {seq: digests for seq, digests in later.items() if seq in hashes}
+
+    problems += ["a checkpoint is damaged or was not signed by this Guard"] * bad
+    for seq, digests in sorted(signed_for.items()):
+        if seq not in hashes:
             problems.append(f"entry {seq} was checkpointed and is gone")
-        elif hashes[seq] != digest:
+        elif digests != {hashes[seq]}:
             problems.append(f"entry {seq} was rewritten after it was checkpointed")
+    for seq in sorted(hashes.keys() - signed_for.keys()):
+        problems.append(
+            f"entry {seq} has no signed checkpoint: it was added outside the Guard, "
+            "or the Guard stopped before signing it"
+        )
     return problems

@@ -72,7 +72,9 @@ async def test_an_edited_entry_shows(world, guard, guard_db):  # noqa: F811
 async def test_a_removed_entry_shows(world, guard, guard_db):  # noqa: F811
     await history(world, guard)
     await change(guard_db, delete(AuditEntry).where(AuditEntry.seq == 3))
-    assert "entry 3 is missing" in await problems(guard_db)
+    found = await problems(guard_db)
+    assert "entry 3 is missing" in found
+    assert "entry 4 was altered" not in found  # nobody touched it
 
 
 async def test_a_cut_off_tail_shows(world, guard, guard_db):  # noqa: F811
@@ -128,5 +130,61 @@ async def test_many_at_once_still_make_one_chain(world, guard, guard_db):  # noq
     assert {r.status_code for r in replies} == {200}
     async with guard_db() as s:
         head = await s.get(AuditHead, 1)
-        assert head.seq == 2 + 22
+        entries = (await s.execute(select(AuditEntry))).all()
+    assert head.seq == len(entries) >= 4  # identical late refusals are recorded once
     assert await problems(guard_db) == []
+
+
+async def test_a_range_of_removed_entries_is_reported_whole(world, guard, guard_db):  # noqa: F811
+    await history(world, guard)
+    await change(guard_db, delete(AuditEntry).where(AuditEntry.seq.in_([2, 3])))
+    assert "entries 2 to 3 are missing" in await problems(guard_db)
+
+
+async def test_an_entry_added_behind_the_guards_back_shows(world, guard, guard_db):  # noqa: F811
+    who, _ = await history(world, guard)
+    async with guard_db() as s:  # a forger who keeps the chain and the head consistent
+        await audit.append(s, who["user_id"], "mandate.added", {"mandate_id": "forged"})
+        await s.commit()
+    found = await problems(guard_db)
+    assert len(found) == 1 and found[0].startswith("entry 6 has no signed checkpoint")
+
+
+async def test_a_checkpoint_still_being_written_is_waited_for(
+    world,  # noqa: F811
+    guard,  # noqa: F811
+    guard_db,  # noqa: F811
+    audit_file,
+    monkeypatch,
+):
+    await history(world, guard)
+    lines = audit_file.read_text().splitlines(keepends=True)
+    audit_file.write_text("".join(lines[:-1]))
+
+    async def it_arrives(seconds):
+        audit_file.write_text("".join(lines))
+
+    monkeypatch.setattr(audit.asyncio, "sleep", it_arrives)
+    assert await problems(guard_db) == []
+
+
+async def test_a_half_written_line_spoils_only_itself(world, guard, guard_db, audit_file):  # noqa: F811
+    who, _ = await history(world, guard)
+    with audit_file.open("a") as file:
+        file.write('{"seq": 99, "ha')
+    await guard.post(f"/keys/{who['key_id']}/revoke", headers=who["headers"])
+    assert await problems(guard_db) == ["a checkpoint is damaged or was not signed by this Guard"]
+
+
+async def test_an_agent_repeating_itself_does_not_flood_the_log(world, guard, guard_db):  # noqa: F811
+    who, m = await mandate(guard)
+    agent = world.agent()
+    gift = await world.cart(gift_card=1)
+    for _ in range(3):  # the same cart, the same answer
+        assert (await ask(agent, m, gift)).json()["state"] == "refused"
+    await guard.post(f"/mandates/{m}/revoke", headers=who["headers"])
+    for n in range(5):  # a dead mandate, any number of carts
+        r = await ask(agent, m, f"cart_{n:024x}")
+        assert r.json()["reasons"] == ["The mandate has been revoked"]
+    events = [e["event"] for e in (await guard.get("/audit", headers=who["headers"])).json()]
+    assert events.count("checkout.decided") == 2

@@ -6,6 +6,7 @@ cannot both spend the same money.
 """
 
 from dataclasses import dataclass
+from datetime import timedelta
 
 import httpx
 from fastapi import HTTPException
@@ -13,9 +14,9 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agentpay.guard import audit, mandates, policy, shop
+from agentpay.guard import accounts, audit, mandates, policy, shop
 from agentpay.guard.config import AuditSettings
-from agentpay.guard.models import Checkout, Mandate, utcnow
+from agentpay.guard.models import Checkout, Mandate, Throttle, as_utc, utcnow
 
 RESERVED, APPROVAL_NEEDED, REFUSED, PAID = "reserved", "approval_needed", "refused", "paid"
 HOLDS_BUDGET = (RESERVED, PAID)
@@ -97,6 +98,25 @@ def _record(
     return record
 
 
+async def _first_lately(session: AsyncSession, mandate_id: str, reason: str) -> bool:
+    """Mark this refusal as seen, unless it was within the last minute."""
+    key, now = accounts.throttle_key("refusal", mandate_id, reason), utcnow()
+    seen = await session.get(Throttle, key, with_for_update=True, populate_existing=True)
+    if seen and as_utc(seen.updated_at) > now - timedelta(minutes=1):
+        await session.commit()
+        return False
+    if seen is None:
+        session.add(Throttle(key=key, updated_at=now))
+        try:
+            await session.flush()
+        except IntegrityError:  # the same refusal at the same moment records it
+            await session.rollback()
+            return False
+    else:
+        seen.updated_at = now
+    return True
+
+
 async def checkout(
     session: AsyncSession,
     *,
@@ -116,7 +136,10 @@ async def checkout(
     user_id = mandate.user_id
 
     async def refused_outright(reason: str) -> Decision:
-        """A refusal with no order to store, which is still recorded."""
+        """A refusal with no order to store. An agent repeating itself is recorded once a
+        minute at most, so it cannot flood the log."""
+        if not await _first_lately(session, mandate_id, reason):
+            return Decision(REFUSED, [reason])
         data = _record(cart_id, mandate_id, REFUSED, [reason])
         point = await audit.append(session, user_id, "checkout.decided", data)
         await session.commit()
@@ -161,6 +184,12 @@ async def checkout(
             )
         if denied:
             state, reasons = REFUSED, reasons + denied if state == REFUSED else denied
+        # The same answer about the same cart is not news.
+        repeat = row is not None and (row.mandate_id, row.state, row.reasons) == (
+            mandate_id,
+            state,
+            reasons,
+        )
         if row is None:
             row = Checkout(cart_id=cart_id)
             session.add(row)
@@ -172,11 +201,14 @@ async def checkout(
         row.updated_at = utcnow()
         try:
             data = _record(cart_id, mandate_id, state, reasons, order)
-            point = await audit.append(session, user_id, "checkout.decided", data)
+            point = None
+            if not repeat:
+                point = await audit.append(session, user_id, "checkout.decided", data)
             await session.commit()
         except IntegrityError:  # the same cart, under another mandate, at the same moment
             await session.rollback()
             continue
-        audit.publish(audit_settings, point)
+        if point:
+            audit.publish(audit_settings, point)
         return Decision(state, reasons, order.total_cents, order.currency, order.id)
     raise HTTPException(409, "This cart is being checked out; try again")

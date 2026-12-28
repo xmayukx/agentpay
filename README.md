@@ -69,4 +69,4 @@ Every enrolled or revoked key, added or revoked limit and checkout decision is a
 docker compose exec guard python -m agentpay.guard.audit_verify
 ```
 
-It reports altered, missing and rewritten entries. It cannot see entries removed after the last checkpoint was written, and it trusts that whoever can edit the database cannot also edit the checkpoint file.
+It reports altered, missing, added and rewritten entries. A refusal the agent repeats is recorded once a minute at most. It cannot see entries removed after the last checkpoint was written, and it trusts that whoever can edit the database cannot also edit the checkpoint file.
