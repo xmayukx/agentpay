@@ -82,6 +82,24 @@ jobs:
         run: >-
           curl --fail --silent --retry 20 --retry-all-errors --retry-delay 2
           http://localhost:3000/ | grep Wasp
+      - name: The web app cannot reach a database
+        run: |
+          docker compose exec -T web node -e '
+          const net = require("net");
+          const open = (host, port) => new Promise((done) => {
+            const s = net.connect({ host, port, timeout: 3000 });
+            s.on("connect", () => { s.destroy(); done(true); });
+            s.on("error", () => done(false));
+            s.on("timeout", () => { s.destroy(); done(false); });
+          });
+          (async () => {
+            const reachable = [];
+            for (const [h, p] of [["db", 5432], ["guard-db", 5432], ["opa", 8181]])
+              if (await open(h, p)) reachable.push(h);
+            if (!(await open("shop", 8100)) || reachable.length) {
+              console.error("reachable:", reachable); process.exit(1);
+            }
+          })();' 
   web:
     runs-on: ubuntu-latest
     defaults:

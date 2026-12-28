@@ -71,3 +71,6 @@ input:disabled{color:var(--mut);cursor:not-allowed}
 .card .pic{aspect-ratio:4/3;margin-bottom:14px}.product .pic{aspect-ratio:3/2}
 .pic img{object-fit:cover}.card .spread,.card .mut{display:flex}.card .mut{display:block}
 .btn.wide{width:100%}.product h2{margin:4px 0 12px}
+/* the sticky header must not cover what a link scrolls to */
+html{scroll-padding-top:120px}
+@media(max-width:760px){html{scroll-padding-top:170px}}
