@@ -4,4 +4,6 @@
 !README.md
 !.python-version
 !src
+!alembic.ini
+!migrations
 **/__pycache__

@@ -26,10 +26,19 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      - name: Migrations apply cleanly and match the models
+        run: uv run alembic upgrade head && uv run alembic check
+        env:
+          SHOP_DATABASE_URL: postgresql+asyncpg://agentpay:agentpay@localhost:5432/test
       - run: uv run pytest -q
   image:
     runs-on: ubuntu-latest
+    env:  # throwaway values for this run only
+      SHOP_AGENT_KEY: ci-agent-key-not-a-secret
+      SHOP_GUARD_KEY: ci-guard-key-not-a-secret
     steps:
       - uses: actions/checkout@v4
       - run: docker compose up --build --wait
-      - run: curl --fail --silent http://localhost:8100/healthz
+      - run: >-
+          curl --fail --silent -H "Authorization: Bearer $SHOP_AGENT_KEY"
+          http://localhost:8100/products | grep shoe-road
