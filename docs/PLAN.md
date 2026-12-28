@@ -74,6 +74,7 @@ two fix rounds, the loop stops and asks the owner.
 | 4b agent loop | merged: agentpay #21, #23 (#22 closed unmerged); live run on claude-haiku-5-5 passed |
 | 5a chat server | merged: agentpay #27, #28; web screens not started |
 | Caliburn catalogue | merged: agentpay #29, #30 |
+| Web store front | merged: agentpay #31, #32; sign-in, assistant, approvals and orders not started |
 | 5b to 6 | not started |
 
 ## Follow-ups left from Phase 0
