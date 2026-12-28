@@ -5,7 +5,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 
 for port in 8000 8100 8200 8201 5435 5436; do
-  if lsof -nP -iTCP:$port -sTCP:LISTEN >/dev/null 2>&1; then
+  if nc -z 127.0.0.1 $port >/dev/null 2>&1; then  # also sees ports Docker holds
     echo "Port $port is in use. Stop the demo or other stacks first." >&2
     exit 1
   fi
@@ -28,12 +28,14 @@ remove() {
   status=$?
   if [ "$status" -ne 0 ]; then
     agentpay logs --tail 60 guard-agent guard-worker guard || true
+    sh tests/live/conduit.sh logs --tail 60 api || true
   fi
   agentpay down -v >/dev/null 2>&1 || true
   sh tests/live/conduit.sh down -v >/dev/null 2>&1 || true
   docker network rm agentpay-live-pay >/dev/null 2>&1 || true
 }
 trap remove EXIT
+trap 'exit 130' INT TERM  # so that Ctrl-C removes the stack in every shell
 
 docker network create agentpay-live-pay >/dev/null
 sh tests/live/conduit.sh up -d --build --wait api
@@ -41,4 +43,4 @@ agentpay up -d --build --wait shop guard guard-agent guard-worker
 # If the Guard cannot reach Conduit, say so now, not after every test has timed out.
 agentpay exec -T guard-worker python -c \
   'import urllib.request; urllib.request.urlopen("http://conduit:8000/healthz", timeout=10)'
-uv run pytest tests/live -v "$@"
+uv run --frozen pytest tests/live -v "$@"

@@ -158,6 +158,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: {repository: xmayukx/conduit, path: conduit}
+        # A fixed commit: a change in Conduit is taken on purpose, not met by surprise.
+        with:
+          repository: xmayukx/conduit
+          ref: 082e2861f6cdcd614628ba02803deddc97658646
+          path: conduit
       - uses: astral-sh/setup-uv@v6
+        with: {version: "0.9.x"}
       - run: CONDUIT_DIR="$PWD/conduit" ./tests/live/run.sh

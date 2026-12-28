@@ -33,6 +33,13 @@ WASP = 480_000  # $4,800
 KESTREL = 26_500_000  # $265,000
 
 
+@pytest.fixture(scope="module", autouse=True)
+def the_right_stack():
+    """Before anything is written: these tests change databases, so not some other stack."""
+    headers = bearer(os.environ["SHOP_AGENT_KEY"])
+    assert httpx.get(f"{SHOP}/products", headers=headers).status_code == 200
+
+
 @pytest.fixture(scope="module")
 def you():
     return User()
@@ -151,7 +158,10 @@ def _reserved(cart_id: str) -> bool:
 
 def test_someone_edits_the_audit_log(you):
     limit = you.limit(per_order=500_000, total=1_000_000)
-    assert checkout(limit, cart("wasp"))["state"] in ("reserved", "paid")
+    order = cart("wasp")
+    assert checkout(limit, order)["state"] in ("reserved", "paid")
+    # Nothing may still be writing to the log while it is tampered with and put back.
+    wait_for("payment", lambda: you.order(order)["state"] == "paid")
     assert _verify().returncode == 0, _verify().stdout
 
     seq = sql(
@@ -160,32 +170,30 @@ def test_someone_edits_the_audit_log(you):
         "select seq from audit_entries where body like '%checkout.decided%' order by seq desc "
         "limit 1",
     )
-    keep = f"create table kept as select * from audit_entries where seq = {seq}"
-    sql("guard-db", "guard", keep)
+    from_there = f"from audit_entries where seq >= {seq}"
+    sql("guard-db", "guard", f"create table kept as select * {from_there}")
     try:
         sql(
             "guard-db",
             "guard",
             f"update audit_entries set body = replace(body, '480000', '1') where seq = {seq}",
         )
-        found = _verify()
-        assert found.returncode == 1 and f"{seq}" in found.stdout, found.stdout
-        sql("guard-db", "guard", f"delete from audit_entries where seq >= {seq}")  # cut the tail
-        found = _verify()
-        assert found.returncode == 1, found.stdout
+        _verify_finds(f"entry {seq} was altered")
+        sql("guard-db", "guard", f"delete {from_there}")  # cut the tail off
+        _verify_finds(f"entry {seq} was checkpointed and is gone")
     finally:
-        sql("guard-db", "guard", f"delete from audit_entries where seq = {seq}")
+        sql("guard-db", "guard", f"delete {from_there}")
         sql("guard-db", "guard", "insert into audit_entries select * from kept")
         sql("guard-db", "guard", "drop table kept")
+    assert _verify().returncode == 0, _verify().stdout  # put back as it was
+
+
+def _verify_finds(problem: str) -> None:
+    found = _verify()
+    assert found.returncode == 1 and problem in found.stdout, found.stdout + found.stderr
 
 
 def _verify():
     return agentpay(
         "exec", "-T", "guard", "python", "-m", "agentpay.guard.audit_verify", check=False
     )
-
-
-def test_the_shop_is_the_one_the_tests_think():
-    """A guard against testing some other stack on these ports."""
-    headers = bearer(os.environ["SHOP_AGENT_KEY"])
-    assert httpx.get(f"{SHOP}/products", headers=headers).status_code == 200
