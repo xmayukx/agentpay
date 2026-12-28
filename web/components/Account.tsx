@@ -28,8 +28,12 @@ export default function Account() {
       className="btn line small"
       title={email}
       onClick={async () => {
-        await call("/api/session", "DELETE");
-        window.location.assign("/");
+        try {
+          await call("/api/session", "DELETE");
+          window.location.assign("/");
+        } catch (error) {
+          window.alert((error as Error).message);
+        }
       }}
     >
       Sign out

@@ -23,7 +23,10 @@ export function cents(text: string): number | null {
 }
 
 export const dollars = (amount: number) =>
-  `$${(amount / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  `$${(amount / 100).toLocaleString("en-US", {
+    minimumFractionDigits: amount % 100 ? 2 : 0,
+    maximumFractionDigits: 2,
+  })}`;
 
 export const mandateMessage = (payload: string) => `agentpay:mandate:v1:${payload}`;
 

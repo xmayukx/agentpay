@@ -6,24 +6,41 @@ import { sign, signingKey } from "@/lib/keys";
 import { cents, dollars, mandateId, mandateMessage, SHOP_ID, Terms } from "@/lib/terms";
 
 type Limit = { id: string; status: string; payload: string };
+type Key = { id: string; created_at: string; revoked: boolean };
+
+/** Every limit, not only the newest page: an old one may still be spendable. */
+async function allLimits(): Promise<Limit[]> {
+  const found: Limit[] = [];
+  for (;;) {
+    const page = await call<Limit[]>(`/api/guard/mandates?limit=100&offset=${found.length}`);
+    found.push(...page);
+    if (page.length < 100) return found;
+  }
+}
 
 export default function SpendingLimit() {
   const [userId, setUserId] = useState<string | null>(null);
   const [limits, setLimits] = useState<Limit[]>([]);
+  const [keys, setKeys] = useState<Key[]>([]);
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const fail = useCallback((error: unknown) => {
+    if (error instanceof Refusal && error.status === 401) window.location.assign("/signin");
+    else setProblem((error as Error).message);
+  }, []);
+
   const load = useCallback(async () => {
     try {
       const me = await call<{ id: string }>("/api/guard/me");
-      setLimits(await call<Limit[]>("/api/guard/mandates"));
+      setLimits(await allLimits());
+      setKeys((await call<Key[]>("/api/guard/keys")).filter((k) => !k.revoked));
       setUserId(me.id);
     } catch (error) {
-      if (error instanceof Refusal && error.status === 401) window.location.assign("/signin");
-      else setProblem((error as Error).message);
+      fail(error);
     }
-  }, []);
+  }, [fail]);
 
   useEffect(() => {
     load();
@@ -51,29 +68,30 @@ export default function SpendingLimit() {
         currency: "USD",
         per_order_cents: perOrder,
         total_cents: total,
-        expires_at: Math.floor(Date.now() / 1000) + days * 86400,
+        // Five minutes short, so a slow Guard clock does not refuse the longest choice.
+        expires_at: Math.floor(Date.now() / 1000) + days * 86400 - 300,
       };
       const payload = JSON.stringify(terms);
       const signature = await sign(key.privateKey, mandateMessage(payload));
       await call("/api/guard/mandates", "POST", { payload, signature });
       (element.elements.namedItem("password") as HTMLInputElement).value = "";
-      setDone(`Signed: up to ${dollars(perOrder)} an order and ${dollars(total)} in all.`);
       await load();
+      setDone(`Signed: up to ${dollars(perOrder)} an order and ${dollars(total)} in all.`);
     } catch (error) {
-      setProblem((error as Error).message);
+      fail(error);
     } finally {
       setBusy(false);
     }
   }
 
-  async function cancel(id: string) {
+  async function revoke(path: string) {
     setProblem("");
     setDone("");
     try {
-      await call(`/api/guard/mandates/${id}/revoke`, "POST");
+      await call(`/api/guard/${path}/revoke`, "POST");
       await load();
     } catch (error) {
-      setProblem((error as Error).message);
+      fail(error);
     }
   }
 
@@ -142,13 +160,27 @@ export default function SpendingLimit() {
               <pre>{JSON.stringify(terms, null, 2)}</pre>
             </details>
             {limit.status === "active" && (
-              <button className="btn line small gap" onClick={() => cancel(limit.id)}>
+              <button className="btn line small gap" onClick={() => revoke(`mandates/${limit.id}`)}>
                 Cancel this limit
               </button>
             )}
           </div>
         );
       })}
+
+      <h3>Signing keys</h3>
+      <p className="mut">
+        Each browser you sign from has its own key, five at most. Removing a key also stops every
+        limit it signed.
+      </p>
+      {keys.map((key) => (
+        <div className="box spread" key={key.id}>
+          <span>Added {new Date(key.created_at).toLocaleString()}</span>
+          <button className="btn line small" onClick={() => revoke(`keys/${key.id}`)}>
+            Remove key
+          </button>
+        </div>
+      ))}
     </div>
   );
 }

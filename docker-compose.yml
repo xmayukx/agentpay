@@ -142,7 +142,7 @@ services:
       shop: {condition: service_healthy}
       guard-agent: {condition: service_healthy}
 
-  # The web app. It reaches the shop only.
+  # The web app. It reaches the shop and the Guard's user API, and no database.
   web:
     build: ./web
     networks: [web, account]
